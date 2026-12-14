@@ -1,0 +1,26 @@
+{
+  "_comentario": "Mapeamento entre o codigo de produto interno do WebPosto e o codigo de produto da GAS4YOU, capturado da tela Integracoes > Gas4Us de cada posto. CONFIRMADO que o catalogo NAO e igual em todos os postos (cada um vende um mix diferente de combustivel) -- por isso o mapeamento e por posto, nao global.",
+  "postos": {
+    "424": {
+      "nome": "Posto Casa Caiada",
+      "id_aplicativo": 46,
+      "produtos": [
+        { "codigo_interno_webposto": "000002", "descricao_interna": "GASOLINA ADITIVADA GRID", "codigo_gasforyou": 2, "descricao_gasforyou": "GASOLINA ADITIVADA" },
+        { "codigo_interno_webposto": "000003", "descricao_interna": "ETANOL COMUM", "codigo_gasforyou": 9, "descricao_gasforyou": "ETANOL COMUM" },
+        { "codigo_interno_webposto": "000004", "descricao_interna": "GASOLINA COMUM", "codigo_gasforyou": 1, "descricao_gasforyou": "GASOLINA COMUM" },
+        { "codigo_interno_webposto": "004118", "descricao_interna": "ETANOL ADITIVADO GRID", "codigo_gasforyou": 10, "descricao_gasforyou": "ETANOL ADITIVADO" }
+      ]
+    },
+    "426": {
+      "nome": "Posto Doze Filial (antigo Posto Real Recife; exibido como 'POSTO DOZE FILIAL II' no WebPosto)",
+      "id_aplicativo": 46,
+      "produtos": [
+        { "codigo_interno_webposto": "000002", "descricao_interna": "GASOLINA ADITIVADA GRID", "codigo_gasforyou": 2, "descricao_gasforyou": "GASOLINA ADITIVADA" },
+        { "codigo_interno_webposto": "000004", "descricao_interna": "GASOLINA COMUM", "codigo_gasforyou": 1, "descricao_gasforyou": "GASOLINA COMUM" },
+        { "codigo_interno_webposto": "000191", "descricao_interna": "GNV", "codigo_gasforyou": 11, "descricao_gasforyou": "GNV" },
+        { "codigo_interno_webposto": "000222", "descricao_interna": "DIESEL B S10 ADITIVADO GRID", "codigo_gasforyou": 7, "descricao_gasforyou": "DIESEL S10 ADITIVADO" },
+        { "codigo_interno_webposto": "004118", "descricao_interna": "ETANOL ADITIVADO GRID", "codigo_gasforyou": 10, "descricao_gasforyou": "ETANOL ADITIVADO" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,28 @@
+# Segredos e credenciais (NAO versionar)
+.env
+.env.*
+!.env.example
+postos_gasforyou.json
+
+# Dados pessoais de clientes (LGPD - NAO versionar)
+clientes_gasforyou*.csv
+clientes_gasforyou*.json
+
+# Logs de webhook
+webhook_logs/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+
+# Ferramentas locais / SO
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

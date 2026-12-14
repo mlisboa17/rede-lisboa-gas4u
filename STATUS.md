@@ -1,0 +1,33 @@
+# Status do projeto gas4u (GAS4YOU / WebPosto)
+
+Data do registro: 2026-12-13
+
+## Estado atual
+
+- **Conectividade e Base URL validadas**: `check_status.py` com `GASFORYOU_APP_ID=46` retornou `{'status': 'ok'}` nos **9 postos** (`424, 425, 426, 427, 460, 461, 462, 463, 466`).
+- **Base URL ativa confirmada**: `https://gas4us1.txfuel.com.br/api` (`gasforyou_client.py` agora registra `last_base_url` e `check_status.py` imprime o host usado).
+- **Ambiente Python corrigido**: `.venv` recriado com **Python 3.12.10**, com `httpx`, `fastapi` (Pydantic v2) e `pytest` instalados e congelados em `requirements.txt`.
+- **Router FastAPI pronto para o `WebPosto_API`**: criado `gasforyou_router.py` (`/integrations/gasforyou/health`, `/venda/validar`, `/venda/registrar`, `/venda`, `/venda/{id_operacao}`, `/faturamento`, `/preco-bomba`) com tradução de códigos internos do WebPosto por posto e tratamento padronizado de erros upstream.
+- **Testes automatizados (`pytest`)**: 19 testes em `tests/test_gasforyou_client.py` e `tests/test_gasforyou_router.py` passando sem chamadas reais de rede (`pytest.ini` configurado).
+- **Segurança e versionamento**: `.gitignore` criado (protegendo `.env`, `postos_gasforyou.json`, `clientes_gasforyou*`, `.venv`, `node_modules`, `webhook_logs` e `.claude/settings.local.json`), repositório Git inicializado (`git init`) e commit inicial concluído com `mlisboa17`.
+- **Módulo TypeScript (`src/modules/gas4u`)**: testes não puderam ser rodados porque `package.json` foi sobrescrito pelo `gas4us-webhook-receiver` (`express` + `nodemon`), deixando `vitest`, `zod` e `typescript` fora do projeto. Além disso, `gas4u-http.client.ts` (jul/2026) usa um fluxo JWT antigo, diferente da API oficial validada em `gasforyou_client.py`.
+- **Base de clientes** já gerada (`clientes_gasforyou.csv`, `_enriched.csv`, `clientes_gasforyou_raw.json`), em 18–19/09.
+
+## Pendências
+
+1. **Mapeamento de produtos** (`produtos_gasforyou.json`):
+   - Preenchidos e confirmados: postos `424` (Casa Caiada) e `426` (Doze Filial).
+   - Faltam os outros 7 postos: `425, 427, 460, 461, 462, 463, 466`.
+   - Precisa da tela *Integrações > Gas4Us* de cada posto: código interno, descrição e código GAS4YOU.
+2. **Plug-in no `WebPosto_API`**: importar `router` de `gasforyou_router.py` no app do `WebPosto_API` (`app.include_router(router)`) e apontar credenciais/produtos para a configuração do servidor.
+3. **Decisão sobre o módulo TypeScript (`src/modules/gas4u`) e webhooks**: decidir se o parser/ingestão em TS (`gas4u-parser.ts` / `ingestion.service.ts`) e a spec de webhooks (`INTEGRATION_SPEC_TEMPLATE.md`) serão mantidos para o Logos (reinstalando `zod`/`vitest`/`typescript`) ou descontinuados em favor do fluxo Python.
+4. **Governança de dados (LGPD)**: definir retenção e base legal antes de usar as bases de clientes no Logos (já protegidas no `.gitignore`).
+
+## Como retomar
+
+```powershell
+cd "C:\Users\mlisb\OneDrive\ProjetosAntigravy\gas4u"
+$env:GASFORYOU_APP_ID = "46"
+.\.venv\Scripts\python.exe check_status.py
+.\.venv\Scripts\python.exe -m pytest -v
+```

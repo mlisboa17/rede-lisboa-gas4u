@@ -1,0 +1,13 @@
+{
+  "evento": "CREATE",
+  "tabela": "tx_pessoa",
+  "timestamp": "2026-09-03T16:00:00Z",
+  "dados": {
+    "id": 123,
+    "nome": "João Silva",
+    "cpf": "12345678900",
+    "email": "joao@email.com",
+    "telefone": "81987654321",
+    "placa": "ABC1234"
+  }
+}
