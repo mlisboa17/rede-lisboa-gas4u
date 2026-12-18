@@ -9,7 +9,7 @@ from datetime import date
 import httpx
 import pytest
 
-from gasforyou_client import GasForYouClient, GasForYouError, gerar_senha_dia
+from gasforyou_client import GasForYouClient, GasForYouError, carregar_produtos, gerar_senha_dia
 
 
 def test_gerar_senha_dia_normaliza_cnpj_e_gera_md5_esperado() -> None:
@@ -141,3 +141,26 @@ def test_venda_envia_parametros_na_query_string_com_formatacao_correta() -> None
     assert params["gerar_pontos"] == "N"
     assert params["data_ref"] == "2026-12-13"
     assert "campo_nulo" not in params
+
+
+def test_carregar_produtos_cobre_todos_os_9_postos_e_mapeamento_n_para_1() -> None:
+    postos_esperados = (424, 425, 426, 427, 460, 461, 462, 463, 466)
+    for id_posto in postos_esperados:
+        mapa = carregar_produtos(id_posto)
+        assert "000004" in mapa
+        assert mapa["000004"].codigo_gasforyou == 1
+
+    # Produtos especificos confirmados por posto
+    assert carregar_produtos(425)["000257"].codigo_gasforyou == 4
+    assert carregar_produtos(426)["000191"].codigo_gasforyou == 11
+    assert carregar_produtos(426)["000222"].codigo_gasforyou == 7
+    assert carregar_produtos(427)["000106"].codigo_gasforyou == 5
+    assert carregar_produtos(461)["000106"].codigo_gasforyou == 5
+    assert carregar_produtos(461)["000222"].codigo_gasforyou == 7
+    assert "000002" not in carregar_produtos(466)
+
+    # Mapeamento N:1 (codigos A PRAZO) no Auto Posto Globo (463)
+    mapa_463 = carregar_produtos(463)
+    assert mapa_463["000129"].codigo_gasforyou == 1
+    assert mapa_463["000130"].codigo_gasforyou == 9
+    assert mapa_463["000132"].codigo_gasforyou == 2
