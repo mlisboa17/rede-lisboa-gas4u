@@ -1,0 +1,772 @@
+"""
+Motor de Auditoria e Prevencao de Perdas (Modulo 1 — Isolado do Comercial).
+
+Implementa regras configuraveis para detectar comportamentos fora do padrao:
+1. Repeticao de cliente/CPF no mesmo dia (global e por frentista quando disponivel)
+2. Abastecimentos do mesmo cliente em intervalo muito curto (poucos minutos)
+3. Viagem impossivel (mesmo cliente em postos diferentes em poucos minutos)
+4. Concentracao anormal de CPFs por frentista (ativo quando cpf_frentista existir)
+5. Exclusividade suspeita CPF <-> frentista (ativo quando cpf_frentista existir)
+6. Volume incompativel com historico do cliente ou capacidade de tanque
+7. Descontos fora do padrao
+8. Repeticao em horario de madrugada
+9. Estornos/cancelamentos e operacoes manuais atipicas
+10. Flag nativa de fraude da GAS4YOU
+
+IMPORTANTE: Alertas indicam ocorrencias para verificacao humana pelo auditor —
+nao conclusao de culpa (frotas, motoristas de aplicativo e compras compartilhadas
+podem gerar padroes legitimos).
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+from collections import Counter, defaultdict
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+from intelligence.config import AuditThresholds, mask_cpf
+from intelligence.storage import IntelligenceStore
+
+DIESEL_PRODUCT_IDS = {5, 6, 7, 8}
+LIGHT_FUEL_PRODUCT_IDS = {1, 2, 3, 4, 9, 10}
+
+
+def _parse_dt(ts: str) -> Optional[datetime]:
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(ts[:19], fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _severity_for_daily_repeats(count: int, cfg: AuditThresholds) -> Optional[tuple[str, int]]:
+    if count >= cfg.cpf_day_high:
+        return ("alta", 95)
+    if count >= cfg.cpf_day_investigate:
+        return ("investigar", 70)
+    if count >= cfg.cpf_day_attention:
+        return ("atencao", 45)
+    return None
+
+
+class AuditEngine:
+    """Executa rotinas de auditoria sobre operacoes sincronizadas e persiste ocorrencias."""
+
+    def __init__(
+        self,
+        store: IntelligenceStore,
+        thresholds: Optional[AuditThresholds] = None,
+    ) -> None:
+        self.store = store
+        self.cfg = thresholds or AuditThresholds()
+
+    def run(
+        self,
+        *,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None,
+        lookback_days: int = 30,
+    ) -> dict[str, Any]:
+        """Executa todas as regras de auditoria na janela especificada (idempotente)."""
+        with self.store.connect() as conn:
+            if data_fim is None:
+                row_max = conn.execute("SELECT MAX(data_dia) AS max_d FROM operations").fetchone()
+                data_fim = date.fromisoformat(row_max["max_d"]) if row_max and row_max["max_d"] else date.today()
+            if data_inicio is None:
+                data_inicio = data_fim - timedelta(days=lookback_days)
+
+            fleet_ids = {
+                str(r["id_tx_pessoa"])
+                for r in conn.execute("SELECT id_tx_pessoa FROM customers WHERE is_frota = 1").fetchall()
+            }
+
+            ops = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT * FROM operations
+                    WHERE data_dia BETWEEN ? AND ?
+                    ORDER BY data_hora ASC, id_operacao ASC
+                    """,
+                    (data_inicio.isoformat(), data_fim.isoformat()),
+                ).fetchall()
+            ]
+
+            # Historico completo de litros por cliente para baseline de volume atipico
+            hist_rows = conn.execute(
+                "SELECT id_tx_pessoa, litros FROM operations WHERE operacao_tipo = 'CONSUMO' AND litros > 0"
+            ).fetchall()
+
+        liters_by_customer: dict[str, list[float]] = defaultdict(list)
+        for r in hist_rows:
+            liters_by_customer[str(r["id_tx_pessoa"])].append(float(r["litros"]))
+
+        customer_medians = {
+            cid: statistics.median(vals)
+            for cid, vals in liters_by_customer.items()
+            if len(vals) >= self.cfg.volume_min_history
+        }
+
+        alerts_to_save: list[dict[str, Any]] = []
+        consumo_ops = [op for op in ops if op["operacao_tipo"] == "CONSUMO"]
+
+        alerts_to_save.extend(self._rule_daily_repeats(consumo_ops, fleet_ids))
+        alerts_to_save.extend(self._rule_short_intervals_and_impossible_travel(consumo_ops, fleet_ids))
+        alerts_to_save.extend(self._rule_attendant_concentration(consumo_ops, data_inicio, data_fim))
+        alerts_to_save.extend(self._rule_customer_attendant_exclusivity(consumo_ops, fleet_ids, data_inicio, data_fim))
+        alerts_to_save.extend(self._rule_atypical_volume(consumo_ops, customer_medians, fleet_ids))
+        alerts_to_save.extend(self._rule_atypical_discount(consumo_ops))
+        alerts_to_save.extend(self._rule_odd_hours(consumo_ops, fleet_ids))
+        alerts_to_save.extend(self._rule_reversals_and_manual(ops))
+        alerts_to_save.extend(self._rule_native_fraud_flag(ops))
+
+        created, updated = self.store.upsert_audit_alerts_batch(alerts_to_save)
+        by_rule: Counter[str] = Counter(a["rule_code"] for a in alerts_to_save)
+        by_severity: Counter[str] = Counter(a["severity"] for a in alerts_to_save)
+
+        attendant_ops = sum(1 for op in consumo_ops if op.get("cpf_frentista"))
+        return {
+            "periodo": {"inicio": data_inicio.isoformat(), "fim": data_fim.isoformat()},
+            "operacoes_analisadas": len(ops),
+            "operacoes_com_frentista": attendant_ops,
+            "cobertura_frentista_pct": round((attendant_ops / len(consumo_ops)) * 100.0, 2) if consumo_ops else 0.0,
+            "alertas_gerados_novos": created,
+            "alertas_atualizados": updated,
+            "por_regra": dict(sorted(by_rule.items())),
+            "por_severidade": dict(by_severity),
+        }
+
+    # -- Regras individuais ----------------------------------------------------
+
+    def _rule_daily_repeats(self, ops: list[dict[str, Any]], fleet_ids: set[str]) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        # Agrupamento (cliente, dia) e (cliente, frentista, dia)
+        by_cust_day: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        by_cust_att_day: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
+
+        for op in ops:
+            cid = str(op["id_tx_pessoa"])
+            if cid in fleet_ids:
+                continue
+            dia = op["data_dia"]
+            by_cust_day[(cid, dia)].append(op)
+            if op.get("cpf_frentista"):
+                by_cust_att_day[(cid, str(op["cpf_frentista"]), dia)].append(op)
+
+        # 1A: Repeticao por mesmo frentista no dia (quando disponivel)
+        for (cid, cpf_frent, dia), grp in by_cust_att_day.items():
+            sev = _severity_for_daily_repeats(len(grp), self.cfg)
+            if not sev:
+                continue
+            severity, score = sev
+            min_gap = _min_gap_minutes(grp)
+            if min_gap is not None and min_gap <= self.cfg.short_interval_minutes:
+                severity, score = "alta", max(score, 90)
+            posto_id = grp[0]["id_posto"]
+            posto_nome = grp[0]["posto_nome"]
+            alerts.append(
+                {
+                    "dedup_key": f"CPF_REPETIDO_FRENTISTA_DIA:{dia}:{cid}:{cpf_frent}",
+                    "rule_code": "CPF_REPETIDO_FRENTISTA_DIA",
+                    "severity": severity,
+                    "risk_score": score,
+                    "id_posto": posto_id,
+                    "posto_nome": posto_nome,
+                    "data_referencia": dia,
+                    "id_tx_pessoa": cid,
+                    "cpf_frentista": cpf_frent,
+                    "summary": (
+                        f"Cliente {cid} realizou {len(grp)} abastecimentos em {dia} "
+                        f"com o mesmo frentista ({mask_cpf(cpf_frent)})."
+                    ),
+                    "evidence": _build_group_evidence(grp, min_gap),
+                }
+            )
+
+        # 1B: Repeticao global do cliente no dia (funciona mesmo sem cpf_frentista!)
+        for (cid, dia), grp in by_cust_day.items():
+            sev = _severity_for_daily_repeats(len(grp), self.cfg)
+            if not sev:
+                continue
+            severity, score = sev
+            min_gap = _min_gap_minutes(grp)
+            postos_set = sorted({g["id_posto"] for g in grp})
+            frentistas_set = sorted({g["cpf_frentista"] for g in grp if g.get("cpf_frentista")})
+            alerts.append(
+                {
+                    "dedup_key": f"CPF_REPETIDO_DIA:{dia}:{cid}",
+                    "rule_code": "CPF_REPETIDO_DIA",
+                    "severity": severity,
+                    "risk_score": score,
+                    "id_posto": grp[0]["id_posto"],
+                    "posto_nome": grp[0]["posto_nome"],
+                    "data_referencia": dia,
+                    "id_tx_pessoa": cid,
+                    "cpf_frentista": frentistas_set[0] if len(frentistas_set) == 1 else None,
+                    "summary": (
+                        f"Cliente {cid} registrou {len(grp)} abastecimentos em {dia} "
+                        f"(postos: {postos_set}, litros: {round(sum(g['litros'] for g in grp), 1)}L)."
+                    ),
+                    "evidence": _build_group_evidence(grp, min_gap),
+                }
+            )
+
+        return alerts
+
+    def _rule_short_intervals_and_impossible_travel(
+        self, ops: list[dict[str, Any]], fleet_ids: set[str]
+    ) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        by_cust: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for op in ops:
+            cid = str(op["id_tx_pessoa"])
+            if cid not in fleet_ids:
+                by_cust[cid].append(op)
+
+        for cid, grp in by_cust.items():
+            if len(grp) < 2:
+                continue
+            for prev_op, curr_op in zip(grp, grp[1:]):
+                t1 = _parse_dt(prev_op["data_hora"])
+                t2 = _parse_dt(curr_op["data_hora"])
+                if not t1 or not t2:
+                    continue
+                delta_min = (t2 - t1).total_seconds() / 60.0
+                if delta_min < 0:
+                    continue
+
+                different_station = prev_op["id_posto"] != curr_op["id_posto"]
+                if different_station and delta_min <= self.cfg.impossible_travel_minutes:
+                    alerts.append(
+                        {
+                            "dedup_key": f"VIAGEM_IMPOSSIVEL:{prev_op['id_operacao']}:{curr_op['id_operacao']}",
+                            "rule_code": "VIAGEM_IMPOSSIVEL",
+                            "severity": "alta",
+                            "risk_score": 92,
+                            "id_posto": curr_op["id_posto"],
+                            "posto_nome": curr_op["posto_nome"],
+                            "data_referencia": curr_op["data_dia"],
+                            "id_tx_pessoa": cid,
+                            "cpf_frentista": curr_op.get("cpf_frentista"),
+                            "summary": (
+                                f"Cliente {cid} abasteceu em 2 postos distintos "
+                                f"({prev_op['id_posto']} -> {curr_op['id_posto']}) em {delta_min:.1f} min."
+                            ),
+                            "evidence": {
+                                "intervalo_minutos": round(delta_min, 2),
+                                "operacao_1": _op_brief(prev_op),
+                                "operacao_2": _op_brief(curr_op),
+                            },
+                        }
+                    )
+                elif not different_station and delta_min <= self.cfg.short_interval_minutes:
+                    alerts.append(
+                        {
+                            "dedup_key": f"INTERVALO_CURTO:{prev_op['id_operacao']}:{curr_op['id_operacao']}",
+                            "rule_code": "INTERVALO_CURTO",
+                            "severity": "alta",
+                            "risk_score": 88,
+                            "id_posto": curr_op["id_posto"],
+                            "posto_nome": curr_op["posto_nome"],
+                            "data_referencia": curr_op["data_dia"],
+                            "id_tx_pessoa": cid,
+                            "cpf_frentista": curr_op.get("cpf_frentista"),
+                            "summary": (
+                                f"Cliente {cid} realizou dois abastecimentos no posto {curr_op['id_posto']} "
+                                f"com apenas {delta_min:.1f} min de intervalo."
+                            ),
+                            "evidence": {
+                                "intervalo_minutos": round(delta_min, 2),
+                                "operacao_1": _op_brief(prev_op),
+                                "operacao_2": _op_brief(curr_op),
+                            },
+                        }
+                    )
+        return alerts
+
+    def _rule_attendant_concentration(
+        self, ops: list[dict[str, Any]], data_inicio: date, data_fim: date
+    ) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        by_att: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for op in ops:
+            if op.get("cpf_frentista"):
+                by_att[str(op["cpf_frentista"])].append(op)
+
+        for cpf_frent, grp in by_att.items():
+            if len(grp) < self.cfg.attendant_min_ops:
+                continue
+            cust_counts = Counter(str(g["id_tx_pessoa"]) for g in grp)
+            top3 = cust_counts.most_common(3)
+            top3_ops = sum(cnt for _, cnt in top3)
+            share = top3_ops / len(grp)
+            if share < self.cfg.attendant_top3_share_attention:
+                continue
+            severity = "alta" if share >= self.cfg.attendant_top3_share_high else "investigar"
+            score = 85 if severity == "alta" else 65
+            posto_principal = Counter(g["id_posto"] for g in grp).most_common(1)[0][0]
+            posto_nome = next((g["posto_nome"] for g in grp if g["id_posto"] == posto_principal), "")
+            alerts.append(
+                {
+                    "dedup_key": f"CONCENTRACAO_FRENTISTA:{data_inicio.isoformat()}:{data_fim.isoformat()}:{cpf_frent}",
+                    "rule_code": "CONCENTRACAO_FRENTISTA",
+                    "severity": severity,
+                    "risk_score": score,
+                    "id_posto": posto_principal,
+                    "posto_nome": posto_nome,
+                    "data_referencia": data_fim.isoformat(),
+                    "id_tx_pessoa": None,
+                    "cpf_frentista": cpf_frent,
+                    "summary": (
+                        f"Frentista {mask_cpf(cpf_frent)} concentrou {share * 100:.1f}% "
+                        f"({top3_ops}/{len(grp)}) dos abastecimentos em apenas 3 clientes "
+                        f"({len(cust_counts)} clientes unicos)."
+                    ),
+                    "evidence": {
+                        "total_abastecimentos": len(grp),
+                        "clientes_unicos": len(cust_counts),
+                        "top3_share_pct": round(share * 100.0, 2),
+                        "top3_clientes": [{"id_tx_pessoa": c, "qtd": q} for c, q in top3],
+                    },
+                }
+            )
+        return alerts
+
+    def _rule_customer_attendant_exclusivity(
+        self, ops: list[dict[str, Any]], fleet_ids: set[str], data_inicio: date, data_fim: date
+    ) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        attendants_per_station: dict[int, set[str]] = defaultdict(set)
+        by_cust: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+        for op in ops:
+            if not op.get("cpf_frentista"):
+                continue
+            attendants_per_station[op["id_posto"]].add(str(op["cpf_frentista"]))
+            cid = str(op["id_tx_pessoa"])
+            if cid not in fleet_ids:
+                by_cust[cid].append(op)
+
+        for cid, grp in by_cust.items():
+            if len(grp) < self.cfg.exclusivity_min_visits:
+                continue
+            att_counts = Counter(str(g["cpf_frentista"]) for g in grp)
+            top_att, top_cnt = att_counts.most_common(1)[0]
+            ratio = top_cnt / len(grp)
+            posto_id = Counter(g["id_posto"] for g in grp).most_common(1)[0][0]
+            # So alerta se o posto possui mais de 1 frentista registrado na janela
+            if ratio >= self.cfg.exclusivity_min_ratio and len(attendants_per_station[posto_id]) >= 2:
+                posto_nome = next((g["posto_nome"] for g in grp if g["id_posto"] == posto_id), "")
+                alerts.append(
+                    {
+                        "dedup_key": f"EXCLUSIVIDADE_CPF_FRENTISTA:{data_inicio.isoformat()}:{data_fim.isoformat()}:{cid}:{top_att}",
+                        "rule_code": "EXCLUSIVIDADE_CPF_FRENTISTA",
+                        "severity": "investigar",
+                        "risk_score": 75,
+                        "id_posto": posto_id,
+                        "posto_nome": posto_nome,
+                        "data_referencia": data_fim.isoformat(),
+                        "id_tx_pessoa": cid,
+                        "cpf_frentista": top_att,
+                        "summary": (
+                            f"Cliente {cid} foi atendido em {top_cnt}/{len(grp)} ({ratio * 100:.0f}%) "
+                            f"das visitas exclusivamente pelo frentista {mask_cpf(top_att)}."
+                        ),
+                        "evidence": {
+                            "visitas_totais": len(grp),
+                            "visitas_com_frentista": top_cnt,
+                            "proporcao_pct": round(ratio * 100.0, 2),
+                            "frentistas_no_posto": len(attendants_per_station[posto_id]),
+                            "id_operacoes": [g["id_operacao"] for g in grp[-10:]],
+                        },
+                    }
+                )
+        return alerts
+
+    def _rule_atypical_volume(
+        self,
+        ops: list[dict[str, Any]],
+        customer_medians: dict[str, float],
+        fleet_ids: set[str],
+    ) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        for op in ops:
+            cid = str(op["id_tx_pessoa"])
+            if cid in fleet_ids:
+                continue
+            litros = float(op["litros"])
+            if litros <= 0:
+                continue
+
+            id_prod = int(op["id_produto"])
+            tank_limit = self.cfg.max_liters_diesel if id_prod in DIESEL_PRODUCT_IDS else self.cfg.max_liters_light_fuel
+            exceeds_tank = litros > tank_limit
+
+            med = customer_medians.get(cid)
+            exceeds_history = med is not None and med >= 5.0 and litros >= 40.0 and litros >= med * self.cfg.volume_median_multiplier
+
+            if not exceeds_tank and not exceeds_history:
+                continue
+
+            severity = "alta" if exceeds_tank else "investigar"
+            score = 85 if exceeds_tank else 68
+            motivo = (
+                f"acima do teto de {tank_limit:.0f}L para {op['produto']}"
+                if exceeds_tank
+                else f"{litros / med:.1f}x a mediana historica do cliente ({med:.1f}L)"
+            )
+            alerts.append(
+                {
+                    "dedup_key": f"VOLUME_ATIPICO:{op['id_operacao']}",
+                    "rule_code": "VOLUME_ATIPICO",
+                    "severity": severity,
+                    "risk_score": score,
+                    "id_posto": op["id_posto"],
+                    "posto_nome": op["posto_nome"],
+                    "data_referencia": op["data_dia"],
+                    "id_tx_pessoa": cid,
+                    "cpf_frentista": op.get("cpf_frentista"),
+                    "summary": f"Volume atipico de {litros:.1f}L para cliente {cid} ({motivo}).",
+                    "evidence": {
+                        "operacao": _op_brief(op),
+                        "mediana_historica_litros": round(med, 2) if med is not None else None,
+                        "limite_tanque_litros": tank_limit,
+                    },
+                }
+            )
+        return alerts
+
+    def _rule_atypical_discount(self, ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        for op in ops:
+            perc = float(op["perc_desconto"])
+            if perc <= self.cfg.max_normal_discount_pct:
+                continue
+            alerts.append(
+                {
+                    "dedup_key": f"DESCONTO_FORA_PADRAO:{op['id_operacao']}",
+                    "rule_code": "DESCONTO_FORA_PADRAO",
+                    "severity": "investigar",
+                    "risk_score": 72,
+                    "id_posto": op["id_posto"],
+                    "posto_nome": op["posto_nome"],
+                    "data_referencia": op["data_dia"],
+                    "id_tx_pessoa": str(op["id_tx_pessoa"]),
+                    "cpf_frentista": op.get("cpf_frentista"),
+                    "summary": (
+                        f"Desconto de {perc:.2f}% (R$ {op['desconto']:.2f}) acima do teto "
+                        f"de {self.cfg.max_normal_discount_pct:.1f}% no posto {op['id_posto']}."
+                    ),
+                    "evidence": {"operacao": _op_brief(op), "perc_desconto": perc},
+                }
+            )
+        return alerts
+
+    def _rule_odd_hours(self, ops: list[dict[str, Any]], fleet_ids: set[str]) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        by_cust_day: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for op in ops:
+            cid = str(op["id_tx_pessoa"])
+            if cid in fleet_ids:
+                continue
+            if self.cfg.odd_hour_start <= int(op["hora"]) <= self.cfg.odd_hour_end:
+                by_cust_day[(cid, op["data_dia"])].append(op)
+
+        for (cid, dia), grp in by_cust_day.items():
+            if len(grp) < self.cfg.odd_hour_min_repeats:
+                continue
+            alerts.append(
+                {
+                    "dedup_key": f"HORARIO_ATIPICO:{dia}:{cid}",
+                    "rule_code": "HORARIO_ATIPICO",
+                    "severity": "investigar" if len(grp) >= 3 else "atencao",
+                    "risk_score": 70 if len(grp) >= 3 else 45,
+                    "id_posto": grp[0]["id_posto"],
+                    "posto_nome": grp[0]["posto_nome"],
+                    "data_referencia": dia,
+                    "id_tx_pessoa": cid,
+                    "cpf_frentista": grp[0].get("cpf_frentista"),
+                    "summary": (
+                        f"Cliente {cid} realizou {len(grp)} abastecimentos na madrugada "
+                        f"({self.cfg.odd_hour_start:02d}h-{self.cfg.odd_hour_end:02d}h) em {dia}."
+                    ),
+                    "evidence": _build_group_evidence(grp, _min_gap_minutes(grp)),
+                }
+            )
+        return alerts
+
+    def _rule_reversals_and_manual(self, ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        reversals_by_station_day: dict[tuple[int, str], list[dict[str, Any]]] = defaultdict(list)
+        manuals_by_station_day: dict[tuple[int, str], list[dict[str, Any]]] = defaultdict(list)
+
+        for op in ops:
+            is_reversal = op["operacao_tipo"] != "CONSUMO" or int(op["operacao_contrapartida_id"]) > 0
+            if is_reversal:
+                reversals_by_station_day[(op["id_posto"], op["data_dia"])].append(op)
+            if int(op["manual"]) == 1:
+                manuals_by_station_day[(op["id_posto"], op["data_dia"])].append(op)
+
+        for (posto_id, dia), grp in reversals_by_station_day.items():
+            if len(grp) < self.cfg.reversals_day_attention:
+                continue
+            alerts.append(
+                {
+                    "dedup_key": f"ESTORNO_CANCELAMENTO:{dia}:{posto_id}",
+                    "rule_code": "ESTORNO_CANCELAMENTO",
+                    "severity": "alta" if len(grp) >= self.cfg.reversals_day_attention * 2 else "investigar",
+                    "risk_score": 82 if len(grp) >= self.cfg.reversals_day_attention * 2 else 65,
+                    "id_posto": posto_id,
+                    "posto_nome": grp[0]["posto_nome"],
+                    "data_referencia": dia,
+                    "id_tx_pessoa": None,
+                    "cpf_frentista": None,
+                    "summary": f"Posto {posto_id} teve {len(grp)} estornos/cancelamentos em {dia}.",
+                    "evidence": {"quantidade": len(grp), "operacoes": [_op_brief(g) for g in grp[:15]]},
+                }
+            )
+
+        for (posto_id, dia), grp in manuals_by_station_day.items():
+            if len(grp) < self.cfg.manual_ops_day_attention:
+                continue
+            alerts.append(
+                {
+                    "dedup_key": f"MANUAL_ATIPICO:{dia}:{posto_id}",
+                    "rule_code": "MANUAL_ATIPICO",
+                    "severity": "investigar",
+                    "risk_score": 65,
+                    "id_posto": posto_id,
+                    "posto_nome": grp[0]["posto_nome"],
+                    "data_referencia": dia,
+                    "id_tx_pessoa": None,
+                    "cpf_frentista": None,
+                    "summary": f"Posto {posto_id} registrou {len(grp)} operacoes manuais em {dia}.",
+                    "evidence": {"quantidade": len(grp), "operacoes": [_op_brief(g) for g in grp[:15]]},
+                }
+            )
+        return alerts
+
+    def _rule_native_fraud_flag(self, ops: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        alerts: list[dict[str, Any]] = []
+        for op in ops:
+            if int(op["fraude_nativa"]) != 1:
+                continue
+            alerts.append(
+                {
+                    "dedup_key": f"FRAUDE_NATIVA_GAS4YOU:{op['id_operacao']}",
+                    "rule_code": "FRAUDE_NATIVA_GAS4YOU",
+                    "severity": "alta",
+                    "risk_score": 95,
+                    "id_posto": op["id_posto"],
+                    "posto_nome": op["posto_nome"],
+                    "data_referencia": op["data_dia"],
+                    "id_tx_pessoa": str(op["id_tx_pessoa"]),
+                    "cpf_frentista": op.get("cpf_frentista"),
+                    "summary": f"Operacao {op['id_operacao']} sinalizada com fraude='S' pela propria GAS4YOU.",
+                    "evidence": {"operacao": _op_brief(op)},
+                }
+            )
+        return alerts
+
+    # -- Painel e Rankings -----------------------------------------------------
+
+    def get_dashboard(self) -> dict[str, Any]:
+        """Retorna indicadores consolidados para o Painel de Auditoria (sem PII crua)."""
+        with self.store.connect() as conn:
+            total_ops = conn.execute("SELECT COUNT(*) AS n FROM operations").fetchone()["n"]
+            ops_com_frentista = conn.execute(
+                "SELECT COUNT(*) AS n FROM operations WHERE cpf_frentista IS NOT NULL"
+            ).fetchone()["n"]
+
+            status_rows = conn.execute(
+                "SELECT status, COUNT(*) AS n FROM audit_alerts GROUP BY status"
+            ).fetchall()
+            by_status = {r["status"]: r["n"] for r in status_rows}
+
+            sev_rows = conn.execute(
+                "SELECT severity, COUNT(*) AS n FROM audit_alerts WHERE status IN ('aberta', 'em_analise') GROUP BY severity"
+            ).fetchall()
+            open_by_sev = {r["severity"]: r["n"] for r in sev_rows}
+
+            rule_rows = conn.execute(
+                "SELECT rule_code, COUNT(*) AS n FROM audit_alerts GROUP BY rule_code ORDER BY n DESC"
+            ).fetchall()
+            by_rule = {r["rule_code"]: r["n"] for r in rule_rows}
+
+            posto_rows = conn.execute(
+                """
+                SELECT id_posto, posto_nome,
+                       COUNT(*) AS total_alertas,
+                       SUM(CASE WHEN status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS pendentes,
+                       SUM(CASE WHEN severity = 'alta' AND status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alta_prioridade
+                FROM audit_alerts
+                GROUP BY id_posto, posto_nome
+                ORDER BY alta_prioridade DESC, pendentes DESC
+                """
+            ).fetchall()
+
+            cpfs_repetidos = conn.execute(
+                "SELECT COUNT(DISTINCT id_tx_pessoa) AS n FROM audit_alerts WHERE rule_code IN ('CPF_REPETIDO_DIA', 'CPF_REPETIDO_FRENTISTA_DIA')"
+            ).fetchone()["n"]
+
+        return {
+            "aviso_governanca": (
+                "Indicadores de auditoria sinalizam anomalias para verificacao humana "
+                "e NAO constituem prova de fraude ou culpa."
+            ),
+            "total_abastecimentos_analisados": total_ops,
+            "cobertura_cpf_frentista_pct": round((ops_com_frentista / total_ops) * 100.0, 2) if total_ops else 0.0,
+            "cpfs_com_repeticao_sinalizada": cpfs_repetidos,
+            "alertas_pendentes": by_status.get("aberta", 0) + by_status.get("em_analise", 0),
+            "alertas_concluidos": (
+                by_status.get("justificada_frota", 0)
+                + by_status.get("justificada_outro", 0)
+                + by_status.get("confirmada", 0)
+            ),
+            "pendentes_por_severidade": open_by_sev,
+            "por_status": by_status,
+            "por_regra": by_rule,
+            "ocorrencias_por_posto": [dict(r) for r in posto_rows],
+            "ranking_frentistas": self.get_attendant_ranking(limit=20),
+        }
+
+    def get_attendant_ranking(self, limit: int = 20) -> list[dict[str, Any]]:
+        """Ranking de anomalias por frentista (prioridade de verificacao, CPF mascarado)."""
+        with self.store.connect() as conn:
+            ops_rows = conn.execute(
+                """
+                SELECT cpf_frentista,
+                       MAX(nome_frentista) AS nome_frentista,
+                       COUNT(*) AS abastecimentos
+                FROM operations
+                WHERE cpf_frentista IS NOT NULL
+                GROUP BY cpf_frentista
+                """
+            ).fetchall()
+
+            alert_rows = conn.execute(
+                """
+                SELECT cpf_frentista,
+                       COUNT(*) AS total_alertas,
+                       SUM(CASE WHEN status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alertas_pendentes,
+                       SUM(CASE WHEN severity = 'alta' AND status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alertas_alta,
+                       MAX(risk_score) AS max_risk_score
+                FROM audit_alerts
+                WHERE cpf_frentista IS NOT NULL
+                GROUP BY cpf_frentista
+                """
+            ).fetchall()
+
+        alerts_map = {r["cpf_frentista"]: dict(r) for r in alert_rows}
+        ranking: list[dict[str, Any]] = []
+        for row in ops_rows:
+            cpf = row["cpf_frentista"]
+            al = alerts_map.get(cpf, {})
+            pendentes = int(al.get("alertas_pendentes") or 0)
+            altas = int(al.get("alertas_alta") or 0)
+            if altas >= 2 or pendentes >= 10:
+                prioridade = "alta"
+            elif altas >= 1 or pendentes >= 4:
+                prioridade = "media"
+            else:
+                prioridade = "baixa"
+            ranking.append(
+                {
+                    "frentista_mascarado": mask_cpf(cpf),
+                    "nome_frentista": row["nome_frentista"] or "Nao informado",
+                    "abastecimentos": int(row["abastecimentos"]),
+                    "alertas_pendentes": pendentes,
+                    "alertas_totais": int(al.get("total_alertas") or 0),
+                    "alertas_alta_prioridade": altas,
+                    "prioridade_verificacao": prioridade,
+                }
+            )
+
+        ranking.sort(
+            key=lambda x: (
+                {"alta": 3, "media": 2, "baixa": 1}[x["prioridade_verificacao"]],
+                x["alertas_pendentes"],
+                x["alertas_totais"],
+            ),
+            reverse=True,
+        )
+        return ranking[:limit]
+
+    def list_alerts(
+        self,
+        *,
+        status: Optional[str] = None,
+        severity: Optional[str] = None,
+        id_posto: Optional[int] = None,
+        rule_code: Optional[str] = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if status:
+            clauses.append("status = ?")
+            params.append(status)
+        if severity:
+            clauses.append("severity = ?")
+            params.append(severity)
+        if id_posto is not None:
+            clauses.append("id_posto = ?")
+            params.append(id_posto)
+        if rule_code:
+            clauses.append("rule_code = ?")
+            params.append(rule_code)
+
+        sql = f"""
+        SELECT * FROM audit_alerts
+        WHERE {' AND '.join(clauses)}
+        ORDER BY risk_score DESC, data_referencia DESC, id DESC
+        LIMIT ?
+        """
+        params.append(limit)
+        with self.store.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+
+        result = []
+        for r in rows:
+            item = dict(r)
+            item["cpf_frentista_mascarado"] = mask_cpf(item.pop("cpf_frentista", None))
+            item["evidence"] = json.loads(item.pop("evidence_json"))
+            result.append(item)
+        return result
+
+
+def _min_gap_minutes(grp: list[dict[str, Any]]) -> Optional[float]:
+    times = sorted(t for t in (_parse_dt(g["data_hora"]) for g in grp) if t is not None)
+    if len(times) < 2:
+        return None
+    gaps = [(b - a).total_seconds() / 60.0 for a, b in zip(times, times[1:])]
+    return round(min(gaps), 2)
+
+
+def _op_brief(op: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id_operacao": op["id_operacao"],
+        "id_posto": op["id_posto"],
+        "data_hora": op["data_hora"],
+        "produto": op["produto"],
+        "litros": round(float(op["litros"]), 3),
+        "total": round(float(op["total"]), 2),
+        "desconto": round(float(op["desconto"]), 2),
+        "perc_desconto": round(float(op["perc_desconto"]), 2),
+        "cpf_frentista_mascarado": mask_cpf(op.get("cpf_frentista")),
+    }
+
+
+def _build_group_evidence(grp: list[dict[str, Any]], min_gap: Optional[float]) -> dict[str, Any]:
+    return {
+        "quantidade": len(grp),
+        "total_litros": round(sum(float(g["litros"]) for g in grp), 3),
+        "total_valor": round(sum(float(g["total"]) for g in grp), 2),
+        "total_desconto": round(sum(float(g["desconto"]) for g in grp), 2),
+        "min_intervalo_minutos": min_gap,
+        "postos": sorted({int(g["id_posto"]) for g in grp}),
+        "operacoes": [_op_brief(g) for g in grp[:15]],
+    }

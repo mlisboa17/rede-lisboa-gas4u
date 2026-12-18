@@ -1,0 +1,580 @@
+"""
+Motor de Inteligencia Comercial e Recuperacao de Clientes (Modulo 2 — Isolado da Auditoria).
+
+Nunca acessa alertas de fraude/auditoria nem dados de frentistas.
+Foca em retencao, ciclo individual, clientes VIP, queda de frequencia,
+migracao entre unidades, fila de campanhas WhatsApp com travas LGPD/cooldown
+e medicao automatica de conversao/receita recuperada.
+"""
+
+from __future__ import annotations
+
+import json
+import statistics
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+from intelligence.config import CommercialThresholds, mask_phone
+from intelligence.storage import IntelligenceStore
+
+
+@dataclass
+class CustomerProfile:
+    id_tx_pessoa: str
+    nome: str
+    primeiro_nome: str
+    telefone: Optional[str]
+    data_nascimento: Optional[str]
+    is_frota: bool
+    opt_out: bool
+    total_visitas: int
+    total_gasto: float
+    total_litros: float
+    ticket_medio: float
+    receita_mensal_estimada: float
+    primeiro_abastecimento: date
+    ultimo_abastecimento: date
+    dias_sem_abastecer: int
+    segmento: str
+    acao_recomendada: str
+    ciclo_habitual_dias: Optional[float]
+    ciclo_ultrapassado: bool
+    is_vip: bool
+    visitas_30d: int
+    visitas_60d_anteriores: int
+    queda_frequencia: bool
+    queda_pct: float
+    posto_principal_id: int
+    posto_principal_nome: str
+    postos_visitados: list[str]
+    migrou_de_posto: bool
+    posto_anterior_nome: Optional[str]
+
+
+def _classify_segment(days: int, cfg: CommercialThresholds) -> tuple[str, str]:
+    if days <= cfg.active_max_days:
+        return ("ativo", "Fidelizacao")
+    if days <= cfg.attention_max_days:
+        return ("atencao", "Incentivo ao retorno")
+    if days <= cfg.inactive_max_days:
+        return ("inativo", "Campanha de recuperacao")
+    if days <= cfg.high_risk_max_days:
+        return ("risco_elevado", "Oferta personalizada")
+    return ("perdido", "Campanha especial")
+
+
+def _first_name(full_name: str) -> str:
+    clean = (full_name or "").strip()
+    if not clean:
+        return "cliente"
+    first = clean.split()[0]
+    return first.capitalize()
+
+
+class CommercialEngine:
+    """Analisa comportamento de clientes e gera fila de campanhas com governanca LGPD."""
+
+    def __init__(
+        self,
+        store: IntelligenceStore,
+        thresholds: Optional[CommercialThresholds] = None,
+    ) -> None:
+        self.store = store
+        self.cfg = thresholds or CommercialThresholds()
+
+    def build_customer_profiles(self, *, reference_date: Optional[date] = None) -> tuple[date, list[CustomerProfile]]:
+        """Calcula o perfil comportamental completo de todos os clientes no banco."""
+        with self.store.connect() as conn:
+            if reference_date is None:
+                row_max = conn.execute("SELECT MAX(data_dia) AS max_d FROM operations").fetchone()
+                reference_date = date.fromisoformat(row_max["max_d"]) if row_max and row_max["max_d"] else date.today()
+
+            opt_out_ids = {
+                str(r["id_tx_pessoa"])
+                for r in conn.execute("SELECT id_tx_pessoa FROM customer_privacy WHERE marketing_opt_out = 1").fetchall()
+            }
+            customers_map = {
+                str(r["id_tx_pessoa"]): dict(r)
+                for r in conn.execute("SELECT * FROM customers").fetchall()
+            }
+            ops = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT id_operacao, id_tx_pessoa, cliente_nome, id_posto, posto_nome,
+                           data_dia, total, litros
+                    FROM operations
+                    WHERE operacao_tipo = 'CONSUMO' AND data_dia <= ?
+                    ORDER BY data_dia ASC, id_operacao ASC
+                    """,
+                    (reference_date.isoformat(),),
+                ).fetchall()
+            ]
+
+        ops_by_cust: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for op in ops:
+            ops_by_cust[str(op["id_tx_pessoa"])].append(op)
+
+        profiles: list[CustomerProfile] = []
+        d_30 = reference_date - timedelta(days=30)
+        d_90 = reference_date - timedelta(days=90)
+
+        for cid, grp in ops_by_cust.items():
+            cinfo = customers_map.get(cid, {})
+            nome = (cinfo.get("nome") or grp[-1].get("cliente_nome") or "").strip()
+            visit_dates = [date.fromisoformat(g["data_dia"]) for g in grp]
+            first_d = visit_dates[0]
+            last_d = visit_dates[-1]
+            dias_sem = max(0, (reference_date - last_d).days)
+
+            total_gasto = sum(float(g["total"]) for g in grp)
+            total_litros = sum(float(g["litros"]) for g in grp)
+            total_visitas = len(grp)
+            ticket_medio = total_gasto / total_visitas if total_visitas else 0.0
+
+            # Receita mensal estimada baseada no periodo ativo do cliente (minimo 30 dias)
+            span_days = max(30, (last_d - first_d).days + 1)
+            receita_mensal = (total_gasto / span_days) * 30.0
+
+            # Ciclo individual: mediana de intervalos entre dias distintos de abastecimento
+            unique_days = sorted(set(visit_dates))
+            ciclo_dias: Optional[float] = None
+            ciclo_ultrapassado = False
+            if len(unique_days) >= self.cfg.cycle_min_visits:
+                gaps = [(b - a).days for a, b in zip(unique_days, unique_days[1:]) if (b - a).days > 0]
+                if gaps:
+                    ciclo_dias = round(float(statistics.median(gaps)), 1)
+                    limite_ciclo = max(self.cfg.cycle_min_days_overdue, ciclo_dias * self.cfg.cycle_overdue_multiplier)
+                    if dias_sem >= limite_ciclo and dias_sem <= self.cfg.high_risk_max_days:
+                        ciclo_ultrapassado = True
+
+            # Frequencia: ultimos 30d vs 60d anteriores ([d-90, d-31])
+            visitas_30d = sum(1 for d in visit_dates if d > d_30)
+            visitas_60d_prev = sum(1 for d in visit_dates if d_90 < d <= d_30)
+            baseline_mensal = visitas_60d_prev / 2.0
+            queda_pct = 0.0
+            queda_freq = False
+            if baseline_mensal >= self.cfg.drop_min_baseline_monthly_visits:
+                queda_pct = round(max(0.0, (baseline_mensal - visitas_30d) / baseline_mensal) * 100.0, 1)
+                if visitas_30d > 0 and (1.0 - (visitas_30d / baseline_mensal)) >= self.cfg.drop_ratio_threshold:
+                    queda_freq = True
+
+            # VIP: gasto mensal alto e recorrencia
+            visitas_90d = visitas_30d + visitas_60d_prev
+            is_vip = (
+                receita_mensal >= self.cfg.vip_min_monthly_spend
+                and (visitas_90d >= self.cfg.vip_min_visits_90d or total_visitas >= self.cfg.vip_min_visits_90d)
+            )
+
+            # Posto principal e migracao entre unidades
+            posto_counter = Counter((int(g["id_posto"]), g["posto_nome"] or str(g["id_posto"])) for g in grp)
+            (posto_id, posto_nome), _ = posto_counter.most_common(1)[0]
+            postos_visitados = sorted({g["posto_nome"] or str(g["id_posto"]) for g in grp})
+
+            recent_ops = [g for g, d in zip(grp, visit_dates) if d > d_30]
+            older_ops = [g for g, d in zip(grp, visit_dates) if d <= d_30]
+            migrou = False
+            posto_anterior_nome: Optional[str] = None
+            if len(older_ops) >= self.cfg.migration_min_prev_visits and len(recent_ops) >= self.cfg.migration_min_new_visits:
+                prev_top = Counter((int(g["id_posto"]), g["posto_nome"]) for g in older_ops).most_common(1)[0]
+                curr_top = Counter((int(g["id_posto"]), g["posto_nome"]) for g in recent_ops).most_common(1)[0]
+                if prev_top[0][0] != curr_top[0][0] and curr_top[1] >= self.cfg.migration_min_new_visits:
+                    migrou = True
+                    posto_anterior_nome = prev_top[0][1]
+
+            seg, acao = _classify_segment(dias_sem, self.cfg)
+            profiles.append(
+                CustomerProfile(
+                    id_tx_pessoa=cid,
+                    nome=nome,
+                    primeiro_nome=_first_name(nome),
+                    telefone=cinfo.get("telefone"),
+                    data_nascimento=cinfo.get("data_nascimento"),
+                    is_frota=bool(cinfo.get("is_frota")),
+                    opt_out=cid in opt_out_ids,
+                    total_visitas=total_visitas,
+                    total_gasto=round(total_gasto, 2),
+                    total_litros=round(total_litros, 2),
+                    ticket_medio=round(ticket_medio, 2),
+                    receita_mensal_estimada=round(receita_mensal, 2),
+                    primeiro_abastecimento=first_d,
+                    ultimo_abastecimento=last_d,
+                    dias_sem_abastecer=dias_sem,
+                    segmento=seg,
+                    acao_recomendada=acao,
+                    ciclo_habitual_dias=ciclo_dias,
+                    ciclo_ultrapassado=ciclo_ultrapassado,
+                    is_vip=is_vip,
+                    visitas_30d=visitas_30d,
+                    visitas_60d_anteriores=visitas_60d_prev,
+                    queda_frequencia=queda_freq,
+                    queda_pct=queda_pct,
+                    posto_principal_id=posto_id,
+                    posto_principal_nome=posto_nome,
+                    postos_visitados=postos_visitados,
+                    migrou_de_posto=migrou,
+                    posto_anterior_nome=posto_anterior_nome,
+                )
+            )
+
+        return reference_date, profiles
+
+    def run(
+        self,
+        *,
+        reference_date: Optional[date] = None,
+        require_phone: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Executa classificacao comercial, rastreia conversoes de campanhas ja enviadas
+        e gera novas sugestoes na fila de campanhas WhatsApp respeitando LGPD e cooldown.
+        """
+        ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
+        conversions = self.track_conversions()
+
+        # Clientes em cooldown (ja tem campanha recente nos ultimos N dias)
+        cooldown_cutoff = (
+            datetime.combine(ref_date, datetime.min.time()) - timedelta(days=self.cfg.campaign_cooldown_days)
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self.store.connect() as conn:
+            recent_rows = conn.execute(
+                """
+                SELECT DISTINCT id_tx_pessoa FROM commercial_campaigns
+                WHERE status IN ('pendente_aprovacao', 'aprovada', 'enviada')
+                  AND created_at >= ?
+                """,
+                (cooldown_cutoff,),
+            ).fetchall()
+        in_cooldown = {str(r["id_tx_pessoa"]) for r in recent_rows}
+
+        skipped_opt_out = 0
+        skipped_cooldown = 0
+        skipped_no_phone = 0
+        to_insert: list[dict[str, Any]] = []
+
+        # Ordena por maior receita mensal em risco primeiro
+        for prof in sorted(profiles, key=lambda p: p.receita_mensal_estimada, reverse=True):
+            candidate = self._choose_campaign(prof, ref_date)
+            if candidate is None:
+                continue
+
+            if prof.opt_out:
+                skipped_opt_out += 1
+                continue
+            if require_phone and not prof.telefone:
+                skipped_no_phone += 1
+                continue
+            if prof.id_tx_pessoa in in_cooldown:
+                skipped_cooldown += 1
+                continue
+
+            camp_type, msg = candidate
+            dedup_month = ref_date.strftime("%Y-%m")
+            to_insert.append(
+                {
+                    "dedup_key": f"{camp_type}:{prof.id_tx_pessoa}:{dedup_month}",
+                    "campaign_type": camp_type,
+                    "id_tx_pessoa": prof.id_tx_pessoa,
+                    "id_posto_principal": prof.posto_principal_id,
+                    "posto_principal_nome": prof.posto_principal_nome,
+                    "segment": prof.segmento,
+                    "priority_score": round(prof.receita_mensal_estimada * (1.5 if prof.is_vip else 1.0), 2),
+                    "receita_mensal_estimada": prof.receita_mensal_estimada,
+                    "dias_sem_abastecer": prof.dias_sem_abastecer,
+                    "ciclo_habitual_dias": prof.ciclo_habitual_dias,
+                    "message_text": msg,
+                    "channel": "whatsapp",
+                    "status": "pendente_aprovacao",
+                    "metadata": {
+                        "is_vip": prof.is_vip,
+                        "ticket_medio": prof.ticket_medio,
+                        "queda_pct": prof.queda_pct,
+                        "postos_visitados": prof.postos_visitados,
+                    },
+                }
+            )
+            in_cooldown.add(prof.id_tx_pessoa)
+
+        created = self.store.upsert_campaigns_batch(to_insert)
+        by_type: Counter[str] = Counter(c["campaign_type"] for c in to_insert[:created]) if created == len(to_insert) else Counter()
+        if created != len(to_insert) and created > 0:
+            # Reconta tipos efetivamente inseridos se parte ja existia por dedup_key
+            with self.store.connect() as conn:
+                rows = conn.execute(
+                    "SELECT campaign_type, COUNT(*) AS n FROM commercial_campaigns GROUP BY campaign_type"
+                ).fetchall()
+            by_type = Counter({r["campaign_type"]: int(r["n"]) for r in rows})
+
+        return {
+            "data_referencia": ref_date.isoformat(),
+            "clientes_analisados": len(profiles),
+            "campanhas_enfileiradas": created,
+            "por_tipo": dict(by_type),
+            "ignorados_opt_out_lgpd": skipped_opt_out,
+            "ignorados_cooldown": skipped_cooldown,
+            "ignorados_sem_telefone": skipped_no_phone,
+            "conversoes_rastreadas": conversions,
+        }
+
+    def _choose_campaign(self, prof: CustomerProfile, ref_date: date) -> Optional[tuple[str, str]]:
+        """Escolhe a campanha de maior impacto para o cliente (no maximo 1 por ciclo)."""
+        opt_out_footer = "\n\nCaso nao deseje receber nossas ofertas, responda SAIR."
+
+        # Aniversariante do dia (quando data_nascimento estiver disponivel)
+        if prof.data_nascimento and len(prof.data_nascimento) >= 10:
+            if prof.data_nascimento[5:10] == ref_date.strftime("%m-%d"):
+                msg = (
+                    f"Parabens, {prof.primeiro_nome}! Desejamos um excelente aniversario! "
+                    f"Preparamos uma condicao especial no {prof.posto_principal_nome} para comemorar com voce."
+                    + opt_out_footer
+                )
+                return ("ANIVERSARIO", msg)
+
+        # 1) VIP em risco (prioridade maxima de receita)
+        if prof.is_vip and (prof.dias_sem_abastecer >= 25 or prof.ciclo_ultrapassado):
+            msg = (
+                f"Ola, {prof.primeiro_nome}! Notamos que faz {prof.dias_sem_abastecer} dias desde seu "
+                f"ultimo abastecimento no {prof.posto_principal_nome}. Como cliente especial da Rede Lisboa, "
+                f"liberamos uma condicao diferenciada para o seu proximo abastecimento pelo app!"
+                + opt_out_footer
+            )
+            return ("VIP_EM_RISCO", msg)
+
+        # 2) Ultrapassou o proprio ciclo habitual antes dos 30 dias
+        if prof.ciclo_ultrapassado and prof.dias_sem_abastecer < 30:
+            msg = (
+                f"Ola, {prof.primeiro_nome}! Sentimos sua falta no {prof.posto_principal_nome}! "
+                f"Temos um desconto especial esperando por voce no seu proximo abastecimento."
+                + opt_out_footer
+            )
+            return ("CICLO_ULTRAPASSADO", msg)
+
+        # 3) Inativo 30 a 44 dias
+        if prof.segmento == "inativo":
+            msg = (
+                f"Ola, {prof.primeiro_nome}! Sentimos sua falta por aqui! "
+                f"Preparamos uma condicao especial no {prof.posto_principal_nome} para voce voltar a abastecer conosco."
+                + opt_out_footer
+            )
+            return ("INATIVO_30D", msg)
+
+        # 4) Risco elevado (45 a 60 dias) ou Perdido (> 60 dias, ate 120 dias)
+        if prof.segmento == "risco_elevado" or (prof.segmento == "perdido" and prof.dias_sem_abastecer <= 120):
+            msg = (
+                f"Ola, {prof.primeiro_nome}! Faz um tempo que nao te vemos na Rede Lisboa. "
+                f"Preparamos uma oferta especial de retorno no {prof.posto_principal_nome} — aproveite!"
+                + opt_out_footer
+            )
+            return ("REATIVACAO_60D", msg)
+
+        # 5) Cliente ativo que reduziu a frequencia >= 50%
+        if prof.queda_frequencia:
+            msg = (
+                f"Ola, {prof.primeiro_nome}! Que bom continuar te vendo na Rede Lisboa! "
+                f"Preparamos uma vantagem exclusiva no {prof.posto_principal_nome} para seus proximos abastecimentos."
+                + opt_out_footer
+            )
+            return ("QUEDA_FREQUENCIA", msg)
+
+        return None
+
+    def track_conversions(self) -> dict[str, Any]:
+        """Verifica se clientes com campanha 'enviada' voltaram dentro da janela de conversao."""
+        converted_count = 0
+        total_recovered = 0.0
+
+        with self.store.connect() as conn:
+            sent_rows = conn.execute(
+                "SELECT * FROM commercial_campaigns WHERE status = 'enviada' AND sent_at IS NOT NULL"
+            ).fetchall()
+
+            for camp in sent_rows:
+                sent_day = camp["sent_at"][:10]
+                sent_dt = date.fromisoformat(sent_day)
+                limit_day = (sent_dt + timedelta(days=self.cfg.conversion_window_days)).isoformat()
+
+                ret_ops = conn.execute(
+                    """
+                    SELECT data_dia, total FROM operations
+                    WHERE id_tx_pessoa = ? AND operacao_tipo = 'CONSUMO'
+                      AND data_dia >= ? AND data_dia <= ?
+                    ORDER BY data_dia ASC
+                    """,
+                    (camp["id_tx_pessoa"], sent_day, limit_day),
+                ).fetchall()
+
+                if ret_ops:
+                    recovered = round(sum(float(r["total"]) for r in ret_ops), 2)
+                    conv_at = ret_ops[0]["data_dia"]
+                    conn.execute(
+                        """
+                        UPDATE commercial_campaigns
+                        SET status = 'convertida', converted_at = ?, recovered_revenue = ?
+                        WHERE id = ?
+                        """,
+                        (conv_at, recovered, camp["id"]),
+                    )
+                    converted_count += 1
+                    total_recovered += recovered
+
+        return {"novas_conversoes": converted_count, "receita_recuperada": round(total_recovered, 2)}
+
+    # -- Painel e Consultas Comerciais -----------------------------------------
+
+    def get_dashboard(self, *, reference_date: Optional[date] = None) -> dict[str, Any]:
+        ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
+        seg_counts = Counter(p.segmento for p in profiles)
+
+        inativos_30_plus = [p for p in profiles if p.dias_sem_abastecer >= 30]
+        inativos_60_plus = [p for p in profiles if p.dias_sem_abastecer > 60]
+        vips = [p for p in profiles if p.is_vip]
+        vips_em_risco = [p for p in vips if p.dias_sem_abastecer >= 25 or p.ciclo_ultrapassado]
+        ciclo_ultrapassado = [p for p in profiles if p.ciclo_ultrapassado]
+        queda_freq = [p for p in profiles if p.queda_frequencia]
+        migrando = [p for p in profiles if p.migrou_de_posto]
+
+        with self.store.connect() as conn:
+            camp_rows = conn.execute(
+                """
+                SELECT status, COUNT(*) AS n, SUM(recovered_revenue) AS receita
+                FROM commercial_campaigns
+                GROUP BY status
+                """
+            ).fetchall()
+
+        camp_by_status = {r["status"]: int(r["n"]) for r in camp_rows}
+        enviadas = camp_by_status.get("enviada", 0) + camp_by_status.get("convertida", 0)
+        convertidas = camp_by_status.get("convertida", 0)
+        receita_recuperada = round(sum(float(r["receita"] or 0.0) for r in camp_rows), 2)
+
+        return {
+            "data_referencia": ref_date.isoformat(),
+            "total_clientes": len(profiles),
+            "clientes_com_telefone": sum(1 for p in profiles if p.telefone),
+            "clientes_opt_out_lgpd": sum(1 for p in profiles if p.opt_out),
+            "por_segmento": {
+                "ativo_0_15d": seg_counts.get("ativo", 0),
+                "atencao_16_29d": seg_counts.get("atencao", 0),
+                "inativo_30_44d": seg_counts.get("inativo", 0),
+                "risco_elevado_45_60d": seg_counts.get("risco_elevado", 0),
+                "perdido_60d_mais": seg_counts.get("perdido", 0),
+            },
+            "clientes_inativos_30d_mais": len(inativos_30_plus),
+            "clientes_inativos_60d_mais": len(inativos_60_plus),
+            "faturamento_mensal_em_risco_inativos_30d": round(
+                sum(p.receita_mensal_estimada for p in inativos_30_plus), 2
+            ),
+            "faturamento_historico_inativos_30d": round(sum(p.total_gasto for p in inativos_30_plus), 2),
+            "clientes_ciclo_ultrapassado": len(ciclo_ultrapassado),
+            "clientes_vip_total": len(vips),
+            "clientes_vip_em_risco": len(vips_em_risco),
+            "faturamento_mensal_vips_em_risco": round(
+                sum(p.receita_mensal_estimada for p in vips_em_risco), 2
+            ),
+            "clientes_queda_frequencia": len(queda_freq),
+            "clientes_migrando_posto": len(migrando),
+            "campanhas": {
+                "por_status": camp_by_status,
+                "enviadas_total": enviadas,
+                "clientes_recuperados": convertidas,
+                "taxa_conversao_pct": round((convertidas / enviadas) * 100.0, 2) if enviadas else 0.0,
+                "receita_gerada_pos_campanha": receita_recuperada,
+            },
+        }
+
+    def list_priority_customers(
+        self,
+        *,
+        segment: Optional[str] = None,
+        only_vip: bool = False,
+        only_cycle_overdue: bool = False,
+        only_frequency_drop: bool = False,
+        only_station_migration: bool = False,
+        reference_date: Optional[date] = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        _, profiles = self.build_customer_profiles(reference_date=reference_date)
+        filtered = []
+        for p in profiles:
+            if segment and p.segmento != segment:
+                continue
+            if only_vip and not p.is_vip:
+                continue
+            if only_cycle_overdue and not p.ciclo_ultrapassado:
+                continue
+            if only_frequency_drop and not p.queda_frequencia:
+                continue
+            if only_station_migration and not p.migrou_de_posto:
+                continue
+            filtered.append(p)
+
+        filtered.sort(key=lambda x: (x.is_vip, x.receita_mensal_estimada, x.total_gasto), reverse=True)
+        return [
+            {
+                "id_tx_pessoa": p.id_tx_pessoa,
+                "primeiro_nome": p.primeiro_nome,
+                "telefone_mascarado": mask_phone(p.telefone),
+                "tem_telefone": bool(p.telefone),
+                "opt_out_lgpd": p.opt_out,
+                "segmento": p.segmento,
+                "acao_recomendada": p.acao_recomendada,
+                "is_vip": p.is_vip,
+                "dias_sem_abastecer": p.dias_sem_abastecer,
+                "ciclo_habitual_dias": p.ciclo_habitual_dias,
+                "ciclo_ultrapassado": p.ciclo_ultrapassado,
+                "queda_frequencia": p.queda_frequencia,
+                "queda_pct": p.queda_pct,
+                "total_visitas": p.total_visitas,
+                "ticket_medio": p.ticket_medio,
+                "receita_mensal_estimada": p.receita_mensal_estimada,
+                "total_gasto": p.total_gasto,
+                "posto_principal": p.posto_principal_nome,
+                "migrou_de_posto": p.migrou_de_posto,
+                "posto_anterior": p.posto_anterior_nome,
+            }
+            for p in filtered[:limit]
+        ]
+
+    def list_campaigns(
+        self,
+        *,
+        status: Optional[str] = None,
+        campaign_type: Optional[str] = None,
+        limit: int = 50,
+        include_phone: bool = False,
+    ) -> list[dict[str, Any]]:
+        clauses = ["1=1"]
+        params: list[Any] = []
+        if status:
+            clauses.append("c.status = ?")
+            params.append(status)
+        if campaign_type:
+            clauses.append("c.campaign_type = ?")
+            params.append(campaign_type)
+
+        sql = f"""
+        SELECT c.*, cu.telefone AS cliente_telefone, cu.nome AS cliente_nome
+        FROM commercial_campaigns c
+        LEFT JOIN customers cu ON cu.id_tx_pessoa = c.id_tx_pessoa
+        WHERE {' AND '.join(clauses)}
+        ORDER BY c.priority_score DESC, c.id DESC
+        LIMIT ?
+        """
+        params.append(limit)
+        with self.store.connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+
+        result = []
+        for r in rows:
+            item = dict(r)
+            tel = item.pop("cliente_telefone", None)
+            nome = item.pop("cliente_nome", "") or ""
+            item["primeiro_nome"] = _first_name(nome)
+            item["telefone_mascarado"] = mask_phone(tel)
+            if include_phone:
+                item["telefone_e164"] = tel
+            item["metadata"] = json.loads(item.pop("metadata_json"))
+            result.append(item)
+        return result

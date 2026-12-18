@@ -4,9 +4,13 @@
 !.env.example
 postos_gasforyou.json
 
-# Dados pessoais de clientes (LGPD - NAO versionar)
+# Dados pessoais de clientes e banco local (LGPD - NAO versionar)
 clientes_gasforyou*.csv
 clientes_gasforyou*.json
+data/
+*.db
+*.sqlite
+*.sqlite3
 
 # Logs de webhook
 webhook_logs/
