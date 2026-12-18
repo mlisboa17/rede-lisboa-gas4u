@@ -300,3 +300,88 @@ def test_routers_separados_com_chaves_de_acesso_independentes(
     )
     assert opt_resp.status_code == 200
     assert opt_resp.json()["marketing_opt_out"] is True
+
+
+def test_ui_html_e_exportacao_csv_excel(tmp_path: Path) -> None:
+    from intelligence.server import create_app
+
+    store = IntelligenceStore(tmp_path / "ui.db")
+    store.upsert_customers([{"id_tx_pessoa": "U1", "nome": "Joao Teste", "telefone": "+5581999991111"}])
+    store.upsert_operations(
+        [
+            _make_op(701, posto=425, posto_nome="Posto Enseada do Norte", pessoa="U1", data_hora="2026-11-01 10:00:00", total=250.0),
+            _make_op(702, posto=425, posto_nome="Posto Enseada do Norte", pessoa="U1", data_hora="2026-11-01 10:03:00", total=250.0),
+        ]
+    )
+    AuditEngine(store).run(data_inicio=date(2026, 10, 1), data_fim=date(2026, 12, 18))
+    CommercialEngine(store).run(reference_date=date(2026, 12, 18))
+
+    app = create_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    app.dependency_overrides[get_commercial_store] = lambda: store
+    client = TestClient(app)
+
+    # Paginas HTML
+    assert client.get("/").status_code == 200
+    audit_html = client.get("/audit/ui")
+    assert audit_html.status_code == 200
+    assert "Painel de Auditoria" in audit_html.text
+
+    comm_html = client.get("/commercial/ui")
+    assert comm_html.status_code == 200
+    assert "Painel Comercial" in comm_html.text
+
+    # Exportacoes CSV com BOM UTF-8 e separador ';'
+    csv_audit = client.get("/audit/alerts/export.csv")
+    assert csv_audit.status_code == 200
+    assert csv_audit.content.startswith(b"\xef\xbb\xbf")
+    assert "INTERVALO_CURTO" in csv_audit.content.decode("utf-8-sig")
+
+    csv_camp = client.get("/commercial/campaigns/export.csv")
+    assert csv_camp.status_code == 200
+    assert "id_campanha;tipo;status" in csv_camp.content.decode("utf-8-sig")
+
+    csv_cust = client.get("/commercial/customers/export.csv")
+    assert csv_cust.status_code == 200
+    assert "id_tx_pessoa;primeiro_nome" in csv_cust.content.decode("utf-8-sig")
+
+
+def test_webposto_bridge_cruza_frentista_por_horario_e_valor(tmp_path: Path) -> None:
+    from intelligence.webposto_bridge import enrich_from_webposto_records
+
+    store = IntelligenceStore(tmp_path / "bridge.db")
+    store.upsert_operations(
+        [
+            _make_op(
+                801,
+                posto=425,
+                posto_nome="Posto Enseada do Norte",
+                pessoa="181541",
+                data_hora="2026-12-17 21:44:48",
+                litros=86.65,
+                total=571.89,
+                desconto=13.0,
+            )
+        ]
+    )
+
+    res = enrich_from_webposto_records(
+        store,
+        [
+            {
+                "data_hora": "17/12/2026 21:45:10",
+                "valor": "584,89",
+                "litros": "86,65",
+                "cpf_frentista": "333.444.555-66",
+                "nome_frentista": "Joao Frentista",
+            }
+        ],
+        default_posto=425,
+    )
+    assert res["matches_por_horario_valor"] == 1
+    assert res["operacoes_atualizadas"] == 1
+
+    with store.connect() as conn:
+        op = conn.execute("SELECT cpf_frentista, nome_frentista FROM operations WHERE id_operacao = 801").fetchone()
+    assert op["cpf_frentista"] == "33344455566"
+    assert op["nome_frentista"] == "Joao Frentista"

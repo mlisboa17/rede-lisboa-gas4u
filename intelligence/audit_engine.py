@@ -598,12 +598,13 @@ class AuditEngine:
 
             posto_rows = conn.execute(
                 """
-                SELECT id_posto, posto_nome,
+                SELECT id_posto,
+                       MAX(posto_nome) AS posto_nome,
                        COUNT(*) AS total_alertas,
                        SUM(CASE WHEN status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS pendentes,
                        SUM(CASE WHEN severity = 'alta' AND status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alta_prioridade
                 FROM audit_alerts
-                GROUP BY id_posto, posto_nome
+                GROUP BY id_posto
                 ORDER BY alta_prioridade DESC, pendentes DESC
                 """
             ).fetchall()

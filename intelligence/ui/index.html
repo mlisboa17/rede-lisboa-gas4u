@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rede Lisboa — Inteligência & Auditoria</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --card: #121a2b;
+      --border: #1f2b44;
+      --text: #e6edf7;
+      --muted: #93a3bd;
+      --audit: #f97316;
+      --audit-bg: rgba(249, 115, 22, 0.12);
+      --comm: #10b981;
+      --comm-bg: rgba(16, 185, 129, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #14213d 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .wrap { max-width: 960px; width: 100%; }
+    .header { text-align: center; margin-bottom: 36px; }
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; }
+    .sub { color: var(--muted); font-size: 15px; max-width: 640px; margin: 0 auto; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
+    .card.audit:hover { border-color: var(--audit); }
+    .card.comm:hover { border-color: var(--comm); }
+    .icon {
+      width: 48px; height: 48px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; margin-bottom: 18px;
+    }
+    .audit .icon { background: var(--audit-bg); border: 1px solid rgba(249, 115, 22, 0.35); }
+    .comm .icon { background: var(--comm-bg); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .card h2 { font-size: 21px; margin-bottom: 10px; }
+    .card p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
+    ul { list-style: none; margin-bottom: 22px; }
+    li { font-size: 13px; color: #cbd5e1; padding: 4px 0; }
+    li::before { content: "• "; font-weight: bold; }
+    .audit li::before { color: var(--audit); }
+    .comm li::before { color: var(--comm); }
+    .cta {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
+    }
+    .audit .cta { background: var(--audit); color: #0b101b; }
+    .comm .cta { background: var(--comm); color: #052e1e; }
+    .footer {
+      text-align: center; margin-top: 28px; color: var(--muted); font-size: 12px;
+    }
+    .footer a { color: #93c5fd; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="badge">Rede Lisboa • 9 Postos • GAS4YOU / WebPosto</div>
+      <h1>Central de Inteligência e Auditoria</h1>
+      <p class="sub">
+        Módulos estritamente separados por objetivo, permissões de acesso e governança LGPD.
+        Selecione o ambiente de acordo com o seu perfil.
+      </p>
+    </div>
+
+    <div class="grid">
+      <a class="card audit" href="/audit/ui">
+        <div>
+          <div class="icon">🛡️</div>
+          <h2>Auditoria & Prevenção de Perdas</h2>
+          <p>Detecção diária de anomalias operacionais, rajadas de lançamentos, descontos fora do padrão e ranking de verificação.</p>
+          <ul>
+            <li>Alertas por posto com evidência completa (id_operacao, horário, litros)</li>
+            <li>Workflow de ocorrência (Análise → Justificada Frota / Confirmada)</li>
+            <li>Ranking de frentistas (CPF mascarado) + Exportação CSV</li>
+          </ul>
+        </div>
+        <div class="cta">Abrir Painel de Auditoria →</div>
+      </a>
+
+      <a class="card comm" href="/commercial/ui">
+        <div>
+          <div class="icon">📈</div>
+          <h2>Inteligência Comercial & Recuperação</h2>
+          <p>Retenção de clientes por ciclo individual, proteção de VIPs em risco, fila de campanhas WhatsApp com LGPD e medição de ROI.</p>
+          <ul>
+            <li>Funil de retenção + VIPs em risco e receita mensal estimada</li>
+            <li>Revisão/aprovação de mensagens WhatsApp com cooldown 21d</li>
+            <li>Controle de Opt-out LGPD em 1 clique + Exportação CSV</li>
+          </ul>
+        </div>
+        <div class="cta">Abrir Painel Comercial →</div>
+      </a>
+    </div>
+
+    <div class="footer">
+      Documentação técnica da API: <a href="/docs" target="_blank">/docs (OpenAPI)</a>
+    </div>
+  </div>
+</body>
+</html>

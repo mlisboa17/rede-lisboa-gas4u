@@ -8,12 +8,15 @@ Completamente separado do modulo de Auditoria, com autenticacao propria
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import secrets
 from datetime import date
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from intelligence.commercial_engine import CommercialEngine
@@ -109,6 +112,141 @@ def list_campaigns(
         include_phone=False,
     )
     return {"total": len(items), "campanhas": items}
+
+
+@commercial_router.get("/campaigns/export.csv")
+def export_campaigns_csv(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    campaign_type: Optional[str] = Query(default=None),
+    include_phone: bool = Query(default=False, description="Inclui telefone E.164 para disparo autorizado (LGPD)."),
+    limit: int = Query(default=1000, ge=1, le=5000),
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> Response:
+    """Exporta fila de campanhas WhatsApp em CSV UTF-8 (delimitador ';' para Excel PT-BR)."""
+    items = CommercialEngine(store).list_campaigns(
+        status=status_filter,
+        campaign_type=campaign_type,
+        limit=limit,
+        include_phone=include_phone,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    headers = [
+        "id_campanha",
+        "tipo",
+        "status",
+        "id_tx_pessoa",
+        "primeiro_nome",
+        "telefone_e164" if include_phone else "telefone_mascarado",
+        "posto_principal",
+        "segmento",
+        "dias_sem_abastecer",
+        "ciclo_habitual_dias",
+        "receita_mensal_estimada",
+        "prioridade",
+        "mensagem_whatsapp",
+    ]
+    writer.writerow(headers)
+    for item in items:
+        writer.writerow(
+            [
+                item["id"],
+                item["campaign_type"],
+                item["status"],
+                item["id_tx_pessoa"],
+                item.get("primeiro_nome") or "",
+                (item.get("telefone_e164") if include_phone else item.get("telefone_mascarado")) or "",
+                item.get("posto_principal_nome") or "",
+                item["segment"],
+                item["dias_sem_abastecer"],
+                item.get("ciclo_habitual_dias") or "",
+                f"{float(item.get('receita_mensal_estimada') or 0):.2f}",
+                f"{float(item.get('priority_score') or 0):.2f}",
+                (item.get("message_text") or "").replace("\n", " "),
+            ]
+        )
+    content = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="comercial_campanhas.csv"'},
+    )
+
+
+@commercial_router.get("/customers/export.csv")
+def export_customers_csv(
+    segment: Optional[Literal["ativo", "atencao", "inativo", "risco_elevado", "perdido"]] = Query(default=None),
+    only_vip: bool = Query(default=False),
+    only_cycle_overdue: bool = Query(default=False),
+    only_frequency_drop: bool = Query(default=False),
+    only_station_migration: bool = Query(default=False),
+    reference_date: Optional[date] = Query(default=None),
+    limit: int = Query(default=1000, ge=1, le=5000),
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> Response:
+    """Exporta clientes priorizados em CSV UTF-8 (delimitador ';' para Excel PT-BR)."""
+    items = CommercialEngine(store).list_priority_customers(
+        segment=segment,
+        only_vip=only_vip,
+        only_cycle_overdue=only_cycle_overdue,
+        only_frequency_drop=only_frequency_drop,
+        only_station_migration=only_station_migration,
+        reference_date=reference_date,
+        limit=limit,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(
+        [
+            "id_tx_pessoa",
+            "primeiro_nome",
+            "telefone_mascarado",
+            "segmento",
+            "acao_recomendada",
+            "vip",
+            "dias_sem_abastecer",
+            "ciclo_habitual_dias",
+            "ciclo_ultrapassado",
+            "queda_frequencia",
+            "queda_pct",
+            "total_visitas",
+            "ticket_medio",
+            "receita_mensal_estimada",
+            "total_gasto",
+            "posto_principal",
+            "migrou_de_posto",
+            "posto_anterior",
+        ]
+    )
+    for item in items:
+        writer.writerow(
+            [
+                item["id_tx_pessoa"],
+                item["primeiro_nome"],
+                item.get("telefone_mascarado") or "",
+                item["segmento"],
+                item["acao_recomendada"],
+                "SIM" if item["is_vip"] else "NAO",
+                item["dias_sem_abastecer"],
+                item.get("ciclo_habitual_dias") or "",
+                "SIM" if item["ciclo_ultrapassado"] else "NAO",
+                "SIM" if item["queda_frequencia"] else "NAO",
+                item["queda_pct"],
+                item["total_visitas"],
+                f"{item['ticket_medio']:.2f}",
+                f"{item['receita_mensal_estimada']:.2f}",
+                f"{item['total_gasto']:.2f}",
+                item["posto_principal"],
+                "SIM" if item["migrou_de_posto"] else "NAO",
+                item.get("posto_anterior") or "",
+            ]
+        )
+    content = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="comercial_clientes.csv"'},
+    )
 
 
 @commercial_router.post("/campaigns/{campaign_id}/status")

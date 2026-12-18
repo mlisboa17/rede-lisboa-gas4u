@@ -13,8 +13,10 @@ Data do registro: 2026-12-18
   - Persistência SQLite (`intelligence/storage.py` → `data/intelligence.db`, protegido no `.gitignore`) e sincronização incremental (`intelligence/sync.py`: `faturamento_app` + `movimento` + bootstrap local + enriquecimento de frentistas via `WebPosto_API`).
   - **Módulo de Auditoria & Prevenção de Perdas** (`intelligence/audit_engine.py`, `intelligence/audit_router.py`, chave `AUDIT_API_KEY`): 10 regras configuráveis (repetição de CPF/dia, intervalo curto, viagem impossível, concentração e exclusividade por frentista, volume atípico, desconto fora do padrão, madrugada, estornos/manuais, fraude nativa GAS4YOU), workflow de ocorrência (`aberta → em_analise → justificada_frota/justificada_outro/confirmada`), whitelist de frota e ranking de anomalias.
   - **Módulo Comercial & Recuperação** (`intelligence/commercial_engine.py`, `intelligence/commercial_router.py`, chave `COMMERCIAL_API_KEY`): ciclo individual mediano, segmentação de inatividade, VIPs em risco, queda de frequência, migração entre postos, fila WhatsApp com opt-out LGPD + cooldown de 21 dias e rastreamento automático de conversão/receita recuperada.
-  - **Rotina diária CLI** (`intelligence/run_daily.py`): executa sincronização → auditoria → comercial em 1 comando.
-- **Testes automatizados (`pytest`)**: 24 testes em `tests/test_gasforyou_client.py`, `tests/test_gasforyou_router.py` e `tests/test_intelligence.py` passando sem chamadas reais de rede (`pytest.ini` configurado).
+  - **Rotina diária CLI** (`intelligence/run_daily.py`): executa sincronização → auditoria → comercial em 1 comando (já sincronizado até 18/12/2026 com 26.251 operações e 3.048 clientes).
+  - **Painel Web visual e Exportação CSV** (`intelligence/server.py`, `intelligence/ui/index.html`, `audit.html`, `commercial.html`): portal em `/` com telas independentes em `/audit/ui` e `/commercial/ui`, gráficos clicáveis, inspeção de evidências, workflow 1-clique, opt-out LGPD e exportação CSV PT-BR (`/audit/alerts/export.csv`, `/commercial/campaigns/export.csv`, `/commercial/customers/export.csv`).
+  - **Ponte WebPosto → Frentista** (`intelligence/webposto_bridge.py`): cruza exportação CSV/JSON do WebPosto com a GAS4YOU por `id_operacao` ou match `(posto + horário ±5 min + valor/litros)` para ativar automaticamente o Ranking de Frentistas.
+- **Testes automatizados (`pytest`)**: 26 testes em `tests/test_gasforyou_client.py`, `tests/test_gasforyou_router.py` e `tests/test_intelligence.py` passando sem chamadas reais de rede (`pytest.ini` configurado).
 - **Segurança e versionamento**: `.gitignore` criado (protegendo `.env`, `postos_gasforyou.json`, `clientes_gasforyou*`, `.venv`, `node_modules`, `webhook_logs` e `.claude/settings.local.json`), repositório Git inicializado (`git init`) e commit inicial concluído com `mlisboa17`.
 - **Módulo TypeScript (`src/modules/gas4u`)**: testes não puderam ser rodados porque `package.json` foi sobrescrito pelo `gas4us-webhook-receiver` (`express` + `nodemon`), deixando `vitest`, `zod` e `typescript` fora do projeto. Além disso, `gas4u-http.client.ts` (jul/2026) usa um fluxo JWT antigo, diferente da API oficial validada em `gasforyou_client.py`.
 - **Base de clientes** já gerada (`clientes_gasforyou.csv`, `_enriched.csv`, `clientes_gasforyou_raw.json`), em 18–19/09.
@@ -33,4 +35,5 @@ cd "C:\Users\mlisb\OneDrive\ProjetosAntigravy\gas4u"
 $env:GASFORYOU_APP_ID = "46"
 .\.venv\Scripts\python.exe check_status.py
 .\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m intelligence.server --host 127.0.0.1 --port 8085
 ```

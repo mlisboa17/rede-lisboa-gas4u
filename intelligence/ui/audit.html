@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🛡️ Auditoria & Prevenção de Perdas — Rede Lisboa</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --surface: #121826;
+      --surface-2: #182133;
+      --border: #25324a;
+      --text: #e6edf7;
+      --muted: #94a3b8;
+      --accent: #f97316;
+      --high: #ef4444;
+      --med: #f59e0b;
+      --low: #22c55e;
+      --info: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(249, 115, 22, 0.16); border: 1px solid rgba(249, 115, 22, 0.4);
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, .btn {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 13px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover, .btn:hover { background: #202c44; border-color: #3b4f73; }
+    .btn-primary { background: var(--accent); color: #0b0f19; border-color: var(--accent); }
+    .btn-primary:hover { background: #fb923c; border-color: #fb923c; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+    .btn-ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
+    .btn-warn { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.45); }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+    .banner {
+      background: rgba(249, 115, 22, 0.08);
+      border: 1px solid rgba(249, 115, 22, 0.28);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #fed7aa;
+      margin-bottom: 18px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .val { font-size: 28px; font-weight: 700; margin-top: 6px; }
+    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .val.high { color: var(--high); }
+    .val.accent { color: var(--accent); }
+    .val.ok { color: var(--low); }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .panel h2 { font-size: 15px; font-weight: 700; }
+
+    .bar-row {
+      display: grid; grid-template-columns: 210px 1fr 78px; gap: 10px;
+      align-items: center; padding: 7px 6px; border-radius: 8px;
+      cursor: pointer; transition: background 0.12s;
+    }
+    .bar-row:hover { background: var(--surface-2); }
+    .bar-label { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-track { height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #ef4444); border-radius: 999px; }
+    .bar-num { font-size: 12px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .rule-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: var(--surface-2); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .chip:hover, .chip.active { border-color: var(--accent); background: rgba(249, 115, 22, 0.14); }
+    .chip strong { color: var(--accent); font-size: 14px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); }
+    .tab.active { background: rgba(249, 115, 22, 0.14); border-color: rgba(249, 115, 22, 0.4); color: #fed7aa; }
+
+    .filters {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
+    }
+    select, input[type="text"] {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 10px; font-size: 13px;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left; padding: 10px; color: var(--muted); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border);
+    }
+    td { padding: 10px; border-bottom: 1px solid rgba(37, 50, 74, 0.55); vertical-align: middle; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .sev-alta { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .sev-investigar { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
+    .sev-atencao { background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
+    .st-aberta { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+    .st-em_analise { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
+    .st-justificada_frota, .st-justificada_outro { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+    .st-confirmada { background: rgba(239, 68, 68, 0.3); color: #fecaca; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 820px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px;
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 6px; }
+    .evidence-box {
+      background: #0a0f1a; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; margin: 14px 0; overflow-x: auto;
+    }
+    .workflow-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin: 12px 0; }
+    .workflow-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .empty { text-align: center; color: var(--muted); padding: 32px; font-size: 14px; }
+    .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--high); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🛡️</div>
+      <div>
+        <h1>Painel de Auditoria & Prevenção de Perdas</h1>
+        <small>Rede Lisboa • Módulo isolado (sem acesso a campanhas comerciais)</small>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/">← Portal</a>
+      <button onclick="promptKey()">🔑 Chave API</button>
+      <button onclick="exportCsv()">📥 Exportar CSV (Excel)</button>
+      <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="errBar" class="err-bar"></div>
+    <div class="banner">
+      <span>⚠️ <strong>Governança:</strong> Alertas sinalizam anomalias para verificação humana no WebPosto/CFTV — <strong>não</strong> constituem prova de fraude ou culpa.</span>
+      <span id="frentistaNotice"></span>
+    </div>
+
+    <section class="kpis" id="kpis">
+      <div class="kpi"><label>Abastecimentos Analisados</label><div class="val" id="kTotalOps">—</div><div class="sub">Base histórica sincronizada</div></div>
+      <div class="kpi"><label>Ocorrências Pendentes</label><div class="val accent" id="kPendentes">—</div><div class="sub" id="kConcluidos">Concluídas: —</div></div>
+      <div class="kpi"><label>Alta Prioridade (Abertas)</label><div class="val high" id="kAlta">—</div><div class="sub" id="kInvestigar">Investigar: —</div></div>
+      <div class="kpi"><label>Contas c/ Repetição</label><div class="val" id="kCpfs">—</div><div class="sub">3x ou mais no mesmo dia</div></div>
+      <div class="kpi"><label>Cobertura Frentista</label><div class="val" id="kFrentPct">—</div><div class="sub">Via WebPosto_API enrich</div></div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Ocorrências por Posto (clique para filtrar)</h2>
+          <button onclick="clearPostoFilter()">Todos os postos</button>
+        </div>
+        <div id="postoChart"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Ocorrências por Regra</h2>
+          <button onclick="clearRuleFilter()">Todas as regras</button>
+        </div>
+        <div class="rule-chips" id="ruleChips"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="tabs">
+        <button class="tab active" id="tabAlertsBtn" onclick="switchTab('alerts')">Ocorrências de Auditoria</button>
+        <button class="tab" id="tabRankingBtn" onclick="switchTab('ranking')">Ranking de Frentistas</button>
+      </div>
+
+      <div id="tabAlerts">
+        <div class="filters">
+          <select id="fPosto" onchange="loadAlerts()">
+            <option value="">Todos os postos</option>
+          </select>
+          <select id="fRule" onchange="loadAlerts()">
+            <option value="">Todas as regras</option>
+            <option value="INTERVALO_CURTO">INTERVALO_CURTO</option>
+            <option value="CPF_REPETIDO_DIA">CPF_REPETIDO_DIA</option>
+            <option value="CPF_REPETIDO_FRENTISTA_DIA">CPF_REPETIDO_FRENTISTA_DIA</option>
+            <option value="VIAGEM_IMPOSSIVEL">VIAGEM_IMPOSSIVEL</option>
+            <option value="VOLUME_ATIPICO">VOLUME_ATIPICO</option>
+            <option value="HORARIO_ATIPICO">HORARIO_ATIPICO</option>
+            <option value="DESCONTO_FORA_PADRAO">DESCONTO_FORA_PADRAO</option>
+            <option value="CONCENTRACAO_FRENTISTA">CONCENTRACAO_FRENTISTA</option>
+            <option value="EXCLUSIVIDADE_CPF_FRENTISTA">EXCLUSIVIDADE_CPF_FRENTISTA</option>
+            <option value="ESTORNO_CANCELAMENTO">ESTORNO_CANCELAMENTO</option>
+            <option value="FRAUDE_NATIVA_GAS4YOU">FRAUDE_NATIVA_GAS4YOU</option>
+          </select>
+          <select id="fSev" onchange="loadAlerts()">
+            <option value="">Todas severidades</option>
+            <option value="alta">🔴 Alta</option>
+            <option value="investigar">🟠 Investigar</option>
+            <option value="atencao">🟡 Atenção</option>
+          </select>
+          <select id="fStatus" onchange="loadAlerts()">
+            <option value="aberta" selected>Status: Aberta</option>
+            <option value="">Todos os status</option>
+            <option value="em_analise">Em análise</option>
+            <option value="justificada_frota">Justificada (Frota)</option>
+            <option value="justificada_outro">Justificada (Outro)</option>
+            <option value="confirmada">Confirmada</option>
+          </select>
+          <select id="fLimit" onchange="loadAlerts()">
+            <option value="50">50 linhas</option>
+            <option value="150" selected>150 linhas</option>
+            <option value="500">500 linhas</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Data</th>
+                <th>Posto</th>
+                <th>Regra</th>
+                <th>Sev.</th>
+                <th>Score</th>
+                <th>Conta (ID)</th>
+                <th>Resumo</th>
+                <th>Status</th>
+                <th>Ação</th>
+              </tr>
+            </thead>
+            <tbody id="alertsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabRanking" style="display:none;">
+        <div id="rankingContent"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+        <div>
+          <h3 id="mTitle">Ocorrência #</h3>
+          <small id="mSub" style="color:var(--muted);"></small>
+        </div>
+        <button onclick="closeModal()">✕ Fechar</button>
+      </div>
+      <p id="mSummary" style="margin-top:12px; font-size:14px; line-height:1.5;"></p>
+      <div class="evidence-box" id="mEvidence"></div>
+
+      <h4 style="font-size:13px; color:var(--muted); text-transform:uppercase; margin-top:14px;">Workflow de Auditoria</h4>
+      <div class="workflow-grid">
+        <input type="text" id="mActor" placeholder="Auditor (ex.: Marcio)" />
+        <input type="text" id="mNote" placeholder="Parecer / justificativa (ex.: Conferido no WebPosto / Frota X)" />
+      </div>
+      <div class="workflow-btns">
+        <button class="btn-warn" onclick="resolveCurrent('em_analise')">🔎 Em Análise</button>
+        <button class="btn-ok" onclick="resolveCurrent('justificada_frota')">🚚 Justificada (Marcar Frota)</button>
+        <button class="btn-ok" onclick="resolveCurrent('justificada_outro')">✅ Justificada (Outro)</button>
+        <button class="btn-danger" onclick="resolveCurrent('confirmada')">🚨 Confirmar Irregularidade</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY_STORAGE = 'rede_lisboa_audit_key';
+    let currentAlerts = [];
+    let selectedAlert = null;
+
+    function getHeaders() {
+      const key = sessionStorage.getItem(KEY_STORAGE) || '';
+      return key ? { 'X-Audit-Key': key } : {};
+    }
+
+    function promptKey() {
+      const val = prompt('Informe o X-Audit-Key (deixe vazio se sem chave local):', sessionStorage.getItem(KEY_STORAGE) || '');
+      if (val !== null) {
+        sessionStorage.setItem(KEY_STORAGE, val.trim());
+        loadAll();
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errBar');
+      el.textContent = msg;
+      el.style.display = msg ? 'block' : 'none';
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...getHeaders(), ...(opts.headers || {}) }
+      });
+      if (res.status === 403) {
+        showError('Acesso negado (403). Clique em "🔑 Chave API" e informe o AUDIT_API_KEY.');
+        throw new Error('403');
+      }
+      if (!res.ok) {
+        const txt = await res.text();
+        showError(`Erro ${res.status}: ${txt}`);
+        throw new Error(txt);
+      }
+      showError('');
+      return res.json();
+    }
+
+    function fmtNum(n) { return Number(n || 0).toLocaleString('pt-BR'); }
+
+    function switchTab(tab) {
+      document.getElementById('tabAlerts').style.display = tab === 'alerts' ? 'block' : 'none';
+      document.getElementById('tabRanking').style.display = tab === 'ranking' ? 'block' : 'none';
+      document.getElementById('tabAlertsBtn').classList.toggle('active', tab === 'alerts');
+      document.getElementById('tabRankingBtn').classList.toggle('active', tab === 'ranking');
+    }
+
+    async function loadDashboard() {
+      const d = await apiFetch('/audit/dashboard');
+      document.getElementById('kTotalOps').textContent = fmtNum(d.total_abastecimentos_analisados);
+      document.getElementById('kPendentes').textContent = fmtNum(d.alertas_pendentes);
+      document.getElementById('kConcluidos').textContent = `Concluídas: ${fmtNum(d.alertas_concluidos)}`;
+      document.getElementById('kAlta').textContent = fmtNum(d.pendentes_por_severidade?.alta || 0);
+      document.getElementById('kInvestigar').textContent = `Investigar: ${fmtNum(d.pendentes_por_severidade?.investigar || 0)} | Atenção: ${fmtNum(d.pendentes_por_severidade?.atencao || 0)}`;
+      document.getElementById('kCpfs').textContent = fmtNum(d.cpfs_com_repeticao_sinalizada);
+      document.getElementById('kFrentPct').textContent = `${d.cobertura_cpf_frentista_pct}%`;
+
+      const fNotice = document.getElementById('frentistaNotice');
+      fNotice.textContent = d.cobertura_cpf_frentista_pct === 0
+        ? 'ℹ️ Frentista ainda não enviado pela GAS4YOU (pronto para WebPosto_API).'
+        : `✅ Cobertura de frentista: ${d.cobertura_cpf_frentista_pct}%`;
+
+      // Posto chart & select options
+      const postos = d.ocorrencias_por_posto || [];
+      const maxVal = Math.max(1, ...postos.map(p => p.total_alertas));
+      const chart = document.getElementById('postoChart');
+      chart.innerHTML = postos.map(p => `
+        <div class="bar-row" onclick="selectPosto(${p.id_posto})">
+          <div class="bar-label" title="${p.posto_nome}"><strong>${p.id_posto}</strong> ${p.posto_nome}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((p.total_alertas / maxVal) * 100)}%"></div></div>
+          <div class="bar-num"><strong>${fmtNum(p.total_alertas)}</strong> (${fmtNum(p.alta_prioridade)} 🔴)</div>
+        </div>
+      `).join('') || '<div class="empty">Nenhuma ocorrência registrada.</div>';
+
+      const sel = document.getElementById('fPosto');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Todos os postos</option>' + postos.map(p =>
+        `<option value="${p.id_posto}">${p.id_posto} — ${p.posto_nome} (${p.total_alertas})</option>`
+      ).join('');
+      sel.value = prev;
+
+      // Rule chips
+      const rules = Object.entries(d.por_regra || {});
+      document.getElementById('ruleChips').innerHTML = rules.map(([code, count]) => `
+        <div class="chip" onclick="selectRule('${code}')">
+          <span>${code}</span><strong>${fmtNum(count)}</strong>
+        </div>
+      `).join('') || '<div class="empty">Sem alertas por regra.</div>';
+
+      // Ranking
+      const rDiv = document.getElementById('rankingContent');
+      const rank = d.ranking_frentistas || [];
+      if (!rank.length) {
+        rDiv.innerHTML = `
+          <div class="empty">
+            <p style="margin-bottom:8px;"><strong>Ranking de frentistas aguardando enriquecimento do WebPosto.</strong></p>
+            <p style="font-size:13px;">A GAS4YOU retorna <code>cpf_frentista</code> em branco hoje. Assim que o <code>WebPosto_API</code> enviar o vínculo em <code>POST /audit/attendants/enrich</code>, o ranking e as regras de concentração/exclusividade acendem automaticamente aqui.</p>
+          </div>`;
+      } else {
+        rDiv.innerHTML = `
+          <div class="table-wrap"><table>
+            <thead><tr><th>Frentista</th><th>CPF</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
+            <tbody>${rank.map(r => `
+              <tr>
+                <td>${r.nome_frentista}</td>
+                <td><code>${r.frentista_mascarado}</code></td>
+                <td>${fmtNum(r.abastecimentos)}</td>
+                <td>${fmtNum(r.alertas_pendentes)}</td>
+                <td>${fmtNum(r.alertas_alta_prioridade)}</td>
+                <td><span class="badge sev-${r.prioridade_verificacao === 'alta' ? 'alta' : r.prioridade_verificacao === 'media' ? 'investigar' : 'atencao'}">${r.prioridade_verificacao}</span></td>
+              </tr>`).join('')}
+            </tbody>
+          </table></div>`;
+      }
+    }
+
+    function buildFilterParams() {
+      const params = new URLSearchParams();
+      const posto = document.getElementById('fPosto').value;
+      const rule = document.getElementById('fRule').value;
+      const sev = document.getElementById('fSev').value;
+      const st = document.getElementById('fStatus').value;
+      const lim = document.getElementById('fLimit').value;
+      if (posto) params.set('id_posto', posto);
+      if (rule) params.set('rule_code', rule);
+      if (sev) params.set('severity', sev);
+      if (st) params.set('status', st);
+      if (lim) params.set('limit', lim);
+      return params;
+    }
+
+    async function loadAlerts() {
+      const data = await apiFetch('/audit/alerts?' + buildFilterParams().toString());
+      currentAlerts = data.alertas || [];
+      const tbody = document.getElementById('alertsBody');
+      if (!currentAlerts.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="empty">Nenhuma ocorrência encontrada com esses filtros.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = currentAlerts.map((a, idx) => `
+        <tr>
+          <td>#${a.id}</td>
+          <td>${a.data_referencia}</td>
+          <td><strong>${a.id_posto || '—'}</strong> ${a.posto_nome || ''}</td>
+          <td><code>${a.rule_code}</code></td>
+          <td><span class="badge sev-${a.severity}">${a.severity}</span></td>
+          <td><strong>${a.risk_score}</strong></td>
+          <td><code>${a.id_tx_pessoa || '—'}</code></td>
+          <td style="max-width:340px;">${a.summary}</td>
+          <td><span class="badge st-${a.status}">${a.status}</span></td>
+          <td><button onclick="openModal(${idx})">Inspecionar</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function selectPosto(id) {
+      document.getElementById('fPosto').value = String(id);
+      switchTab('alerts');
+      loadAlerts();
+    }
+    function clearPostoFilter() { document.getElementById('fPosto').value = ''; loadAlerts(); }
+    function selectRule(code) {
+      document.getElementById('fRule').value = code;
+      switchTab('alerts');
+      loadAlerts();
+    }
+    function clearRuleFilter() { document.getElementById('fRule').value = ''; loadAlerts(); }
+
+    function openModal(idx) {
+      selectedAlert = currentAlerts[idx];
+      if (!selectedAlert) return;
+      document.getElementById('mTitle').textContent = `Ocorrência #${selectedAlert.id} — ${selectedAlert.rule_code}`;
+      document.getElementById('mSub').textContent = `Posto ${selectedAlert.id_posto || '—'} (${selectedAlert.posto_nome || ''}) • Data ${selectedAlert.data_referencia} • Score ${selectedAlert.risk_score} • Status: ${selectedAlert.status}`;
+      document.getElementById('mSummary').textContent = selectedAlert.summary;
+      document.getElementById('mActor').value = localStorage.getItem('audit_actor') || 'Diretoria';
+      document.getElementById('mNote').value = selectedAlert.resolution_note || '';
+
+      const ev = selectedAlert.evidence || {};
+      let html = '';
+      const ops = ev.operacoes || (ev.operacao_1 ? [ev.operacao_1, ev.operacao_2] : (ev.operacao ? [ev.operacao] : []));
+      if (ev.intervalo_minutos !== undefined) {
+        html += `<div style="margin-bottom:8px; color:#fca5a5;"><strong>Intervalo entre operações:</strong> ${ev.intervalo_minutos} min</div>`;
+      }
+      if (ops.length) {
+        html += `<table><thead><tr><th>id_operacao</th><th>Data/Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total (R$)</th><th>Desc. (%)</th></tr></thead><tbody>` +
+          ops.map(o => `<tr>
+            <td><code>${o.id_operacao}</code></td>
+            <td>${o.data_hora}</td>
+            <td>${o.id_posto}</td>
+            <td>${o.produto || '—'}</td>
+            <td>${Number(o.litros || 0).toFixed(2)} L</td>
+            <td>R$ ${Number(o.total || 0).toFixed(2)}</td>
+            <td>${Number(o.perc_desconto || 0).toFixed(1)}%</td>
+          </tr>`).join('') + '</tbody></table>';
+      } else {
+        html = `<pre style="font-size:12px; color:#cbd5e1;">${JSON.stringify(ev, null, 2)}</pre>`;
+      }
+      document.getElementById('mEvidence').innerHTML = html;
+      document.getElementById('modalBackdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+      selectedAlert = null;
+    }
+
+    async function resolveCurrent(newStatus) {
+      if (!selectedAlert) return;
+      const actor = document.getElementById('mActor').value.trim() || 'Auditor';
+      const note = document.getElementById('mNote').value.trim() || null;
+      localStorage.setItem('audit_actor', actor);
+      await apiFetch(`/audit/alerts/${selectedAlert.id}/resolve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          status: newStatus,
+          actor,
+          note,
+          mark_customer_as_fleet: newStatus === 'justificada_frota'
+        })
+      });
+      closeModal();
+      await loadAll();
+    }
+
+    async function exportCsv() {
+      const params = buildFilterParams();
+      params.set('limit', '2000');
+      const res = await fetch('/audit/alerts/export.csv?' + params.toString(), { headers: getHeaders() });
+      if (!res.ok) { showError('Falha ao exportar CSV (verifique a chave API).'); return; }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `auditoria_ocorrencias_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function loadAll() {
+      await Promise.all([loadDashboard(), loadAlerts()]);
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>

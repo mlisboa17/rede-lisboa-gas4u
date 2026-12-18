@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>📈 Inteligência Comercial & Recuperação — Rede Lisboa</title>
+  <style>
+    :root {
+      --bg: #071210;
+      --surface: #0e1d1a;
+      --surface-2: #152a25;
+      --border: #203d36;
+      --text: #e6f4f1;
+      --muted: #8fb3aa;
+      --accent: #10b981;
+      --gold: #f59e0b;
+      --danger: #ef4444;
+      --info: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex; flex-wrap: wrap; gap: 12px;
+      align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45);
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, .btn {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 8px 13px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover, .btn:hover { background: #1c3831; border-color: #2f5c51; }
+    .btn-primary { background: var(--accent); color: #052e1e; border-color: var(--accent); }
+    .btn-primary:hover { background: #34d399; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
+    .btn-gold { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.4); }
+
+    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+    .banner {
+      background: rgba(16, 185, 129, 0.08);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      border-radius: 10px; padding: 10px 14px; font-size: 13px; color: #a7f3d0;
+      margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .kpi label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi .val { font-size: 26px; font-weight: 700; margin-top: 6px; }
+    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .val.accent { color: var(--accent); }
+    .val.gold { color: var(--gold); }
+    .val.danger { color: #f87171; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 18px; margin-bottom: 18px;
+    }
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+    }
+    .panel h2 { font-size: 15px; font-weight: 700; }
+
+    .funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .seg-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px; cursor: pointer; transition: border-color 0.15s;
+    }
+    .seg-card:hover { border-color: var(--accent); }
+    .seg-card .name { font-size: 12px; color: var(--muted); }
+    .seg-card .cnt { font-size: 24px; font-weight: 700; margin: 4px 0; }
+    .seg-card .act { font-size: 11px; color: #a7f3d0; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); }
+    .tab.active { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    select, input[type="text"] {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    }
+    label.chk { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left; padding: 10px; color: var(--muted); font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border);
+    }
+    td { padding: 10px; border-bottom: 1px solid rgba(32, 61, 54, 0.6); vertical-align: middle; }
+    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .b-vip { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
+    .b-ok { background: rgba(16, 185, 129, 0.2); color: #86efac; }
+    .b-warn { background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
+    .b-risk { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .msg-preview {
+      max-width: 360px; font-size: 12px; color: #cbd5e1; white-space: pre-line;
+      background: #091412; border: 1px solid var(--border); padding: 8px; border-radius: 8px;
+    }
+    .row-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+    .row-btns button { padding: 5px 8px; font-size: 11px; }
+    .empty { text-align: center; color: var(--muted); padding: 32px; }
+    .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--danger); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-icon">📈</div>
+      <div>
+        <h1>Painel Comercial & Recuperação de Clientes</h1>
+        <small>Rede Lisboa • Módulo isolado (governança LGPD, cooldown 21d e ROI)</small>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/">← Portal</a>
+      <button onclick="promptKey()">🔑 Chave API</button>
+      <button onclick="exportCurrentCsv()">📥 Exportar CSV (Excel)</button>
+      <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="errBar" class="err-bar"></div>
+    <div class="banner">
+      <span>🛡️ <strong>LGPD:</strong> Telefones mascarados na tela, cooldown de 21 dias anti-spam e botão de oposição (Opt-out) imediato.</span>
+      <span id="refDateInfo"></span>
+    </div>
+
+    <section class="kpis">
+      <div class="kpi"><label>Base Total de Clientes</label><div class="val" id="kTotal">—</div><div class="sub" id="kTel">Com telefone: —</div></div>
+      <div class="kpi"><label>VIPs em Risco</label><div class="val gold" id="kVipRisk">—</div><div class="sub" id="kVipRev">Receita/mês em risco: —</div></div>
+      <div class="kpi"><label>Inativos 30+ Dias</label><div class="val danger" id="kInativos">—</div><div class="sub" id="kInatRev">Histórico: —</div></div>
+      <div class="kpi"><label>Ciclo Ultrapassado</label><div class="val accent" id="kCiclo">—</div><div class="sub">Antes de completar 30 dias</div></div>
+      <div class="kpi"><label>Queda Freq. / Migração</label><div class="val" id="kQueda">—</div><div class="sub" id="kMigra">Migrando de posto: —</div></div>
+      <div class="kpi"><label>ROI Campanhas</label><div class="val accent" id="kRoi">—</div><div class="sub" id="kConv">Conversão: —</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Funil de Retenção (clique em uma faixa para ver os clientes)</h2>
+      </div>
+      <div class="funnel" id="funnel"></div>
+    </section>
+
+    <section class="panel">
+      <div class="tabs">
+        <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp</button>
+        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">Clientes Prioritários</button>
+      </div>
+
+      <div id="tabCampaigns">
+        <div class="filters">
+          <select id="cStatus" onchange="loadCampaigns()">
+            <option value="pendente_aprovacao" selected>Status: Pendente aprovação</option>
+            <option value="">Todos os status</option>
+            <option value="aprovada">Aprovada</option>
+            <option value="enviada">Enviada</option>
+            <option value="convertida">Convertida (Retornou!)</option>
+            <option value="cancelada">Cancelada</option>
+            <option value="bloqueada_lgpd">Bloqueada LGPD</option>
+          </select>
+          <select id="cType" onchange="loadCampaigns()">
+            <option value="">Todos os tipos</option>
+            <option value="VIP_EM_RISCO">⭐ VIP em Risco</option>
+            <option value="CICLO_ULTRAPASSADO">⏱️ Ciclo Ultrapassado</option>
+            <option value="INATIVO_30D">📣 Inativo 30d</option>
+            <option value="REATIVACAO_60D">🔄 Reativação 45–120d</option>
+            <option value="QUEDA_FREQUENCIA">📉 Queda de Frequência</option>
+            <option value="ANIVERSARIO">🎂 Aniversário</option>
+          </select>
+          <select id="cLimit" onchange="loadCampaigns()">
+            <option value="50">50 linhas</option>
+            <option value="150" selected>150 linhas</option>
+            <option value="500">500 linhas</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tipo</th>
+                <th>Cliente</th>
+                <th>Posto</th>
+                <th>Dias s/ Ir</th>
+                <th>Receita/Mês Est.</th>
+                <th>Mensagem WhatsApp</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="campBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabCustomers" style="display:none;">
+        <div class="filters">
+          <select id="uSeg" onchange="loadCustomers()">
+            <option value="">Todos segmentos</option>
+            <option value="ativo">Ativo (0–15d)</option>
+            <option value="atencao">Atenção (16–29d)</option>
+            <option value="inativo">Inativo (30–44d)</option>
+            <option value="risco_elevado">Risco Elevado (45–60d)</option>
+            <option value="perdido">Perdido (60d+)</option>
+          </select>
+          <label class="chk"><input type="checkbox" id="uVip" onchange="loadCustomers()" /> Só VIPs</label>
+          <label class="chk"><input type="checkbox" id="uCiclo" onchange="loadCustomers()" /> Ciclo ultrapassado</label>
+          <label class="chk"><input type="checkbox" id="uQueda" onchange="loadCustomers()" /> Queda freq. ≥50%</label>
+          <label class="chk"><input type="checkbox" id="uMigra" onchange="loadCustomers()" /> Migrando de posto</label>
+          <select id="uLimit" onchange="loadCustomers()">
+            <option value="50">50 linhas</option>
+            <option value="150" selected>150 linhas</option>
+            <option value="500">500 linhas</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Telefone</th>
+                <th>Segmento</th>
+                <th>VIP</th>
+                <th>Dias s/ Ir</th>
+                <th>Ciclo (d)</th>
+                <th>Visitas</th>
+                <th>Ticket Méd.</th>
+                <th>Receita/Mês</th>
+                <th>Posto Principal</th>
+                <th>LGPD</th>
+              </tr>
+            </thead>
+            <tbody id="custBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const KEY_STORAGE = 'rede_lisboa_commercial_key';
+    let activeTab = 'campaigns';
+
+    function getHeaders() {
+      const key = sessionStorage.getItem(KEY_STORAGE) || '';
+      return key ? { 'X-Commercial-Key': key } : {};
+    }
+
+    function promptKey() {
+      const val = prompt('Informe o X-Commercial-Key (deixe vazio se sem chave local):', sessionStorage.getItem(KEY_STORAGE) || '');
+      if (val !== null) {
+        sessionStorage.setItem(KEY_STORAGE, val.trim());
+        loadAll();
+      }
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('errBar');
+      el.textContent = msg;
+      el.style.display = msg ? 'block' : 'none';
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', ...getHeaders(), ...(opts.headers || {}) }
+      });
+      if (res.status === 403) {
+        showError('Acesso negado (403). Clique em "🔑 Chave API" e informe o COMMERCIAL_API_KEY.');
+        throw new Error('403');
+      }
+      if (!res.ok) {
+        const txt = await res.text();
+        showError(`Erro ${res.status}: ${txt}`);
+        throw new Error(txt);
+      }
+      showError('');
+      return res.json();
+    }
+
+    function fmtNum(n) { return Number(n || 0).toLocaleString('pt-BR'); }
+    function fmtBRL(n) { return 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('tabCampaigns').style.display = tab === 'campaigns' ? 'block' : 'none';
+      document.getElementById('tabCustomers').style.display = tab === 'customers' ? 'block' : 'none';
+      document.getElementById('tabCampBtn').classList.toggle('active', tab === 'campaigns');
+      document.getElementById('tabCustBtn').classList.toggle('active', tab === 'customers');
+    }
+
+    async function loadDashboard() {
+      const d = await apiFetch('/commercial/dashboard');
+      document.getElementById('refDateInfo').textContent = `Data-base: ${d.data_referencia} • Opt-outs LGPD: ${fmtNum(d.clientes_opt_out_lgpd)}`;
+      document.getElementById('kTotal').textContent = fmtNum(d.total_clientes);
+      document.getElementById('kTel').textContent = `Com telefone: ${fmtNum(d.clientes_com_telefone)}`;
+      document.getElementById('kVipRisk').textContent = `${fmtNum(d.clientes_vip_em_risco)} / ${fmtNum(d.clientes_vip_total)}`;
+      document.getElementById('kVipRev').textContent = `Em risco: ${fmtBRL(d.faturamento_mensal_vips_em_risco)}/mês`;
+      document.getElementById('kInativos').textContent = fmtNum(d.clientes_inativos_30d_mais);
+      document.getElementById('kInatRev').textContent = `Histórico: ${fmtBRL(d.faturamento_historico_inativos_30d)}`;
+      document.getElementById('kCiclo').textContent = fmtNum(d.clientes_ciclo_ultrapassado);
+      document.getElementById('kQueda').textContent = fmtNum(d.clientes_queda_frequencia);
+      document.getElementById('kMigra').textContent = `Migrando de posto: ${fmtNum(d.clientes_migrando_posto)}`;
+      document.getElementById('kRoi').textContent = fmtBRL(d.campanhas?.receita_gerada_pos_campanha || 0);
+      document.getElementById('kConv').textContent = `Enviadas: ${fmtNum(d.campanhas?.enviadas_total)} | Retornaram: ${fmtNum(d.campanhas?.clientes_recuperados)} (${d.campanhas?.taxa_conversao_pct || 0}%)`;
+
+      const segs = [
+        { key: 'ativo', label: 'Ativo (0–15d)', cnt: d.por_segmento.ativo_0_15d, act: 'Fidelização' },
+        { key: 'atencao', label: 'Atenção (16–29d)', cnt: d.por_segmento.atencao_16_29d, act: 'Incentivo ao retorno' },
+        { key: 'inativo', label: 'Inativo (30–44d)', cnt: d.por_segmento.inativo_30_44d, act: 'Campanha de recuperação' },
+        { key: 'risco_elevado', label: 'Risco Elevado (45–60d)', cnt: d.por_segmento.risco_elevado_45_60d, act: 'Oferta personalizada' },
+        { key: 'perdido', label: 'Perdido (60d+)', cnt: d.por_segmento.perdido_60d_mais, act: 'Campanha especial' }
+      ];
+      document.getElementById('funnel').innerHTML = segs.map(s => `
+        <div class="seg-card" onclick="filterSegment('${s.key}')">
+          <div class="name">${s.label}</div>
+          <div class="cnt">${fmtNum(s.cnt)}</div>
+          <div class="act">${s.act}</div>
+        </div>
+      `).join('');
+    }
+
+    function filterSegment(seg) {
+      document.getElementById('uSeg').value = seg;
+      switchTab('customers');
+      loadCustomers();
+    }
+
+    async function loadCampaigns() {
+      const params = new URLSearchParams();
+      const st = document.getElementById('cStatus').value;
+      const tp = document.getElementById('cType').value;
+      const lim = document.getElementById('cLimit').value;
+      if (st) params.set('status', st);
+      if (tp) params.set('campaign_type', tp);
+      if (lim) params.set('limit', lim);
+
+      const data = await apiFetch('/commercial/campaigns?' + params.toString());
+      const items = data.campanhas || [];
+      const tbody = document.getElementById('campBody');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="empty">Nenhuma campanha encontrada nesse filtro.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(c => `
+        <tr>
+          <td>#${c.id}</td>
+          <td><span class="badge ${c.campaign_type === 'VIP_EM_RISCO' ? 'b-vip' : 'b-ok'}">${c.campaign_type}</span></td>
+          <td><strong>${c.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${c.id_tx_pessoa} • ${c.telefone_mascarado || 'sem tel'}</small></td>
+          <td>${c.posto_principal_nome || '—'}</td>
+          <td>${c.dias_sem_abastecer}d${c.ciclo_habitual_dias ? `<br><small style="color:var(--muted);">ciclo ${c.ciclo_habitual_dias}d</small>` : ''}</td>
+          <td><strong>${fmtBRL(c.receita_mensal_estimada)}</strong></td>
+          <td><div class="msg-preview">${escapeHtml(c.message_text)}</div></td>
+          <td><span class="badge b-warn">${c.status}</span></td>
+          <td>
+            <div class="row-btns">
+              <button class="btn-primary" onclick="setCampStatus(${c.id}, 'aprovada')">✓ Aprovar</button>
+              <button class="btn-gold" onclick="setCampStatus(${c.id}, 'enviada')">📤 Enviada</button>
+              <button onclick="setCampStatus(${c.id}, 'cancelada')">✕</button>
+              <button class="btn-danger" onclick="optOut('${c.id_tx_pessoa}')">🚫 LGPD</button>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadCustomers() {
+      const params = new URLSearchParams();
+      const seg = document.getElementById('uSeg').value;
+      if (seg) params.set('segment', seg);
+      if (document.getElementById('uVip').checked) params.set('only_vip', 'true');
+      if (document.getElementById('uCiclo').checked) params.set('only_cycle_overdue', 'true');
+      if (document.getElementById('uQueda').checked) params.set('only_frequency_drop', 'true');
+      if (document.getElementById('uMigra').checked) params.set('only_station_migration', 'true');
+      params.set('limit', document.getElementById('uLimit').value);
+
+      const data = await apiFetch('/commercial/customers?' + params.toString());
+      const items = data.clientes || [];
+      const tbody = document.getElementById('custBody');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="11" class="empty">Nenhum cliente encontrado com esses filtros.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(u => `
+        <tr>
+          <td><strong>${u.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
+          <td>${u.telefone_mascarado || '<span style="color:#f87171;">Sem tel</span>'}</td>
+          <td><span class="badge ${u.segmento === 'ativo' ? 'b-ok' : u.segmento === 'atencao' ? 'b-warn' : 'b-risk'}">${u.segmento}</span></td>
+          <td>${u.is_vip ? '<span class="badge b-vip">⭐ VIP</span>' : '—'}</td>
+          <td>${u.dias_sem_abastecer}d</td>
+          <td>${u.ciclo_habitual_dias ? u.ciclo_habitual_dias + 'd' + (u.ciclo_ultrapassado ? ' ⚠️' : '') : '—'}</td>
+          <td>${u.total_visitas}${u.queda_frequencia ? ` <small style="color:#fca5a5;">(-${u.queda_pct}%)</small>` : ''}</td>
+          <td>${fmtBRL(u.ticket_medio)}</td>
+          <td><strong>${fmtBRL(u.receita_mensal_estimada)}</strong></td>
+          <td>${u.posto_principal}${u.migrou_de_posto ? `<br><small style="color:#fde68a;">Veio de: ${u.posto_anterior}</small>` : ''}</td>
+          <td>${u.opt_out_lgpd ? '<span class="badge b-risk">Opt-out</span>' : `<button class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="optOut('${u.id_tx_pessoa}')">Opt-out</button>`}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function setCampStatus(id, st) {
+      await apiFetch(`/commercial/campaigns/${id}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status: st })
+      });
+      await loadAll();
+    }
+
+    async function optOut(idPessoa) {
+      if (!confirm(`Registrar oposição LGPD (Opt-out) para o cliente ${idPessoa}? Todas as campanhas pendentes serão bloqueadas.`)) return;
+      await apiFetch(`/commercial/privacy/${idPessoa}/opt-out`, {
+        method: 'POST',
+        body: JSON.stringify({ opt_out: true, reason: 'Solicitado no painel comercial', actor: 'operador_comercial' })
+      });
+      await loadAll();
+    }
+
+    async function exportCurrentCsv() {
+      let url = '';
+      let fname = '';
+      if (activeTab === 'campaigns') {
+        const params = new URLSearchParams();
+        if (document.getElementById('cStatus').value) params.set('status', document.getElementById('cStatus').value);
+        if (document.getElementById('cType').value) params.set('campaign_type', document.getElementById('cType').value);
+        params.set('limit', '2000');
+        url = '/commercial/campaigns/export.csv?' + params.toString();
+        fname = `comercial_campanhas_${new Date().toISOString().slice(0,10)}.csv`;
+      } else {
+        const params = new URLSearchParams();
+        if (document.getElementById('uSeg').value) params.set('segment', document.getElementById('uSeg').value);
+        if (document.getElementById('uVip').checked) params.set('only_vip', 'true');
+        if (document.getElementById('uCiclo').checked) params.set('only_cycle_overdue', 'true');
+        if (document.getElementById('uQueda').checked) params.set('only_frequency_drop', 'true');
+        if (document.getElementById('uMigra').checked) params.set('only_station_migration', 'true');
+        params.set('limit', '2000');
+        url = '/commercial/customers/export.csv?' + params.toString();
+        fname = `comercial_clientes_${new Date().toISOString().slice(0,10)}.csv`;
+      }
+      const res = await fetch(url, { headers: getHeaders() });
+      if (!res.ok) { showError('Falha ao exportar CSV.'); return; }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl; a.download = fname; a.click();
+      URL.revokeObjectURL(objUrl);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    async function loadAll() {
+      await Promise.all([loadDashboard(), loadCampaigns(), loadCustomers()]);
+    }
+
+    loadAll();
+  </script>
+</body>
+</html>

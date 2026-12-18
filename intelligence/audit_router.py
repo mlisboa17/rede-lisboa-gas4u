@@ -7,12 +7,15 @@ Completamente separado do modulo Comercial, com autenticacao propria
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import secrets
 from datetime import date
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from intelligence.audit_engine import AuditEngine
@@ -97,6 +100,82 @@ def list_audit_alerts(
         limit=limit,
     )
     return {"total": len(items), "alertas": items}
+
+
+@audit_router.get("/alerts/export.csv")
+def export_audit_alerts_csv(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    severity: Optional[Literal["atencao", "investigar", "alta"]] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    rule_code: Optional[str] = Query(default=None),
+    limit: int = Query(default=1000, ge=1, le=5000),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> Response:
+    """Exporta ocorrencias de auditoria em CSV UTF-8 (delimitador ';' para Excel PT-BR)."""
+    items = AuditEngine(store).list_alerts(
+        status=status_filter,
+        severity=severity,
+        id_posto=id_posto,
+        rule_code=rule_code,
+        limit=limit,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(
+        [
+            "id_alerta",
+            "data_referencia",
+            "id_posto",
+            "posto_nome",
+            "regra",
+            "severidade",
+            "score_risco",
+            "status",
+            "id_tx_pessoa",
+            "frentista_mascarado",
+            "resumo",
+            "id_operacoes",
+            "resolvido_por",
+            "observacao",
+        ]
+    )
+    for item in items:
+        ev = item.get("evidence") or {}
+        op_ids: list[str] = []
+        if "operacoes" in ev and isinstance(ev["operacoes"], list):
+            op_ids = [str(o.get("id_operacao")) for o in ev["operacoes"] if o.get("id_operacao")]
+        elif "operacao" in ev and isinstance(ev["operacao"], dict):
+            op_ids = [str(ev["operacao"].get("id_operacao", ""))]
+        elif "operacao_1" in ev and "operacao_2" in ev:
+            op_ids = [str(ev["operacao_1"].get("id_operacao", "")), str(ev["operacao_2"].get("id_operacao", ""))]
+        elif "id_operacoes" in ev and isinstance(ev["id_operacoes"], list):
+            op_ids = [str(x) for x in ev["id_operacoes"]]
+
+        writer.writerow(
+            [
+                item["id"],
+                item["data_referencia"],
+                item.get("id_posto") or "",
+                item.get("posto_nome") or "",
+                item["rule_code"],
+                item["severity"],
+                item["risk_score"],
+                item["status"],
+                item.get("id_tx_pessoa") or "",
+                item.get("cpf_frentista_mascarado") or "",
+                item["summary"],
+                ",".join(x for x in op_ids if x),
+                item.get("resolved_by") or "",
+                item.get("resolution_note") or "",
+            ]
+        )
+
+    content = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="auditoria_ocorrencias.csv"'},
+    )
 
 
 @audit_router.get("/ranking/attendants")

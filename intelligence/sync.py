@@ -71,7 +71,7 @@ def normalize_faturamento_record(
         hora = 0
 
     id_posto = _safe_int(raw.get("_posto_webposto") or raw.get("id_tx_estabelecimento") or id_posto_fallback)
-    posto_nome = str(raw.get("_posto_nome") or raw.get("estabelecimento") or posto_nome_fallback or "").strip()
+    posto_nome = str(posto_nome_fallback or raw.get("_posto_nome") or raw.get("estabelecimento") or "").strip()
     canal = "caixa" if str(raw.get("caixa") or "S").upper() == "S" else "app"
 
     return {
@@ -137,7 +137,7 @@ def normalize_movimento_record(
     return {
         "id_operacao": id_op,
         "id_posto": _safe_int(raw.get("id_tx_estabelecimento") or id_posto_fallback),
-        "posto_nome": str(raw.get("estabelecimento") or posto_nome_fallback or "").strip(),
+        "posto_nome": str(posto_nome_fallback or raw.get("estabelecimento") or "").strip(),
         "id_tx_pessoa": id_pessoa,
         "cliente_nome": str(raw.get("pessoa") or "").strip(),
         "cliente_cpf": None,
