@@ -20,6 +20,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from intelligence.commercial_engine import CommercialEngine
+from intelligence.customer_enrichment import enrich_customers_from_csv_text
 from intelligence.storage import IntelligenceStore
 
 
@@ -70,6 +71,13 @@ class PrivacyOptOutRequest(BaseModel):
 class RunCommercialRequest(BaseModel):
     reference_date: Optional[date] = None
     require_phone: bool = True
+
+
+class UploadCustomersCsvRequest(BaseModel):
+    csv_content: str = Field(..., min_length=1, description="Conteudo CSV com telefone, CPF e/ou data de nascimento.")
+    default_ddd: str = Field(default="81", min_length=2, max_length=2)
+    rerun_commercial: bool = Field(default=True, description="Re-executa o motor comercial para destravar campanhas.")
+    reference_date: Optional[date] = None
 
 
 @commercial_router.get("/dashboard")
@@ -259,6 +267,86 @@ def export_customers_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="comercial_clientes.csv"'},
     )
+
+
+@commercial_router.get("/customers/missing-phone/export.csv")
+def export_missing_phone_template_csv(
+    reference_date: Optional[date] = Query(default=None),
+    limit: int = Query(default=2000, ge=1, le=5000),
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> Response:
+    """
+    Exporta planilha modelo (Excel PT-BR) apenas com clientes elegiveis
+    ainda sem telefone cadastrado, pronta para preencher/cruzar e reimportar.
+    """
+    _, all_profiles = CommercialEngine(store).build_customer_profiles(reference_date=reference_date)
+    missing = [
+        p for p in all_profiles if not p.bloqueado_anomalia and not p.opt_out and not p.telefone
+    ]
+    missing.sort(key=lambda x: (x.is_vip, x.receita_mensal_estimada, x.total_gasto), reverse=True)
+
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter=";")
+    writer.writerow(
+        [
+            "id_tx_pessoa",
+            "nome_cadastro",
+            "posto_principal",
+            "segmento",
+            "vip",
+            "total_visitas",
+            "total_gasto",
+            "cpf_preencher",
+            "telefone_preencher",
+            "data_nascimento_preencher",
+        ]
+    )
+    for p in missing[:limit]:
+        writer.writerow(
+            [
+                p.id_tx_pessoa,
+                p.nome,
+                p.posto_principal_nome,
+                p.segmento,
+                "SIM" if p.is_vip else "NAO",
+                p.total_visitas,
+                f"{p.total_gasto:.2f}",
+                "",
+                "",
+                p.data_nascimento or "",
+            ]
+        )
+
+    content = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="clientes_sem_telefone_modelo.csv"'},
+    )
+
+
+@commercial_router.post("/customers/upload-csv")
+def upload_customers_enrichment_csv(
+    payload: UploadCustomersCsvRequest,
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> dict[str, Any]:
+    """
+    Recebe CSV de cadastro (WebPosto / GAS4YOU / CRM), enriquece telefones E.164,
+    CPFs e datas de nascimento e re-executa o motor comercial para destravar campanhas.
+    """
+    result = enrich_customers_from_csv_text(
+        store,
+        payload.csv_content,
+        default_ddd=payload.default_ddd,
+    )
+    if result["registros_recebidos"] == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV vazio ou sem cabecalho valido.",
+        )
+    if payload.rerun_commercial:
+        result["commercial_rerun"] = CommercialEngine(store).run(reference_date=payload.reference_date)
+    return {"status": "ok", **result}
 
 
 @commercial_router.post("/campaigns/{campaign_id}/status")

@@ -130,6 +130,19 @@
     .row-btns button { padding: 5px 8px; font-size: 11px; }
     .empty { text-align: center; color: var(--muted); padding: 32px; }
     .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--danger); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
+    .ok-bar { background: rgba(16, 185, 129, 0.14); border: 1px solid var(--accent); color: #a7f3d0; padding: 10px 14px; border-radius: 8px; margin-top: 12px; display: none; font-size: 13px; }
+    .dropzone {
+      border: 2px dashed #2f5c51; border-radius: 12px; padding: 24px; text-align: center;
+      background: rgba(21, 42, 37, 0.65); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+      margin-top: 14px;
+    }
+    .dropzone.dragover { border-color: var(--accent); background: rgba(16, 185, 129, 0.16); }
+    .dropzone h3 { font-size: 15px; margin-bottom: 6px; }
+    .dropzone p { font-size: 12px; color: var(--muted); }
+    .enrich-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .enrich-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .enrich-card label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .enrich-card .v { font-size: 22px; font-weight: 700; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -143,6 +156,7 @@
     </div>
     <div class="actions">
       <a class="btn" href="/">← Portal</a>
+      <button onclick="openEnrichTab()">📞 Enriquecer Telefones (CSV)</button>
       <button onclick="promptKey()">🔑 Chave API</button>
       <button onclick="exportCurrentCsv()">📥 Exportar CSV (Excel)</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
@@ -177,6 +191,7 @@
         <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp</button>
         <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais</button>
         <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)</button>
+        <button class="tab" id="tabEnrichBtn" onclick="switchTab('enrich')">📞 Enriquecer Cadastro (CSV)</button>
       </div>
 
       <div id="tabCampaigns">
@@ -291,6 +306,34 @@
           </table>
         </div>
       </div>
+
+      <div id="tabEnrich" style="display:none;">
+        <div class="enrich-grid">
+          <div class="enrich-card"><label>Elegíveis com Telefone</label><div class="v" style="color:#4ade80;" id="eComTel">—</div></div>
+          <div class="enrich-card"><label>Elegíveis SEM Telefone</label><div class="v" style="color:#f87171;" id="eSemTel">—</div></div>
+          <div class="enrich-card"><label>Com Data de Nascimento</label><div class="v" style="color:#fbbf24;" id="eComNasc">—</div></div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+          <p style="font-size:13px; color:var(--muted);">
+            Baixe a lista pronta dos clientes sem telefone, preencha/cruze com WebPosto ou GAS4YOU e arraste o CSV de volta abaixo para destravar campanhas e aniversariantes automaticamente.
+          </p>
+          <button class="btn-gold" onclick="downloadMissingPhoneTemplate()">📥 Baixar modelo dos sem telefone (.CSV)</button>
+        </div>
+        <div class="dropzone" id="custDropzone"
+             ondragover="event.preventDefault(); this.classList.add('dragover');"
+             ondragleave="this.classList.remove('dragover');"
+             ondrop="handleCustCsvDrop(event)"
+             onclick="document.getElementById('custCsvInput').click();">
+          <h3>📤 Arraste aqui o CSV de cadastro de clientes (ou clique para selecionar)</h3>
+          <p>Aceita colunas <code>id_tx_pessoa</code>, <code>cpf</code> ou <code>nome</code> + <code>telefone</code> / <code>celular</code> / <code>data_nascimento</code> (<code>DD/MM/AAAA</code> ou <code>AAAA-MM-DD</code>).</p>
+          <p style="margin-top:6px;">Nomes homônimos ambíguos são ignorados por segurança; telefones são normalizados para <code>+5581...</code> e o motor comercial re-executa automaticamente.</p>
+          <div style="margin-top:12px;" onclick="event.stopPropagation();">
+            <button type="button" class="btn-primary" onclick="document.getElementById('custCsvInput').click()">Selecionar arquivo .CSV</button>
+            <input type="file" id="custCsvInput" accept=".csv,text/csv" style="display:none;" onchange="handleCustCsvSelect(event)" />
+          </div>
+          <div id="custUploadOk" class="ok-bar"></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -343,9 +386,16 @@
       document.getElementById('tabCampaigns').style.display = tab === 'campaigns' ? 'block' : 'none';
       document.getElementById('tabCustomers').style.display = tab === 'customers' ? 'block' : 'none';
       document.getElementById('tabAnomalies').style.display = tab === 'anomalies' ? 'block' : 'none';
+      document.getElementById('tabEnrich').style.display = tab === 'enrich' ? 'block' : 'none';
       document.getElementById('tabCampBtn').classList.toggle('active', tab === 'campaigns');
       document.getElementById('tabCustBtn').classList.toggle('active', tab === 'customers');
       document.getElementById('tabAnomBtn').classList.toggle('active', tab === 'anomalies');
+      document.getElementById('tabEnrichBtn').classList.toggle('active', tab === 'enrich');
+    }
+
+    function openEnrichTab() {
+      switchTab('enrich');
+      document.getElementById('custDropzone').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     async function loadDashboard() {
@@ -353,7 +403,10 @@
       document.getElementById('refDateInfo').textContent =
         `Data-base: ${d.data_referencia} • ROI: ${fmtBRL(d.campanhas?.receita_gerada_pos_campanha || 0)} (${d.campanhas?.taxa_conversao_pct || 0}%) • Opt-outs LGPD: ${fmtNum(d.clientes_opt_out_lgpd)}`;
       document.getElementById('kTotal').textContent = fmtNum(d.total_clientes);
-      document.getElementById('kTel').textContent = `Com telefone: ${fmtNum(d.clientes_com_telefone)} (bruto: ${fmtNum(d.total_clientes_bruto)})`;
+      document.getElementById('kTel').textContent = `Com telefone: ${fmtNum(d.clientes_com_telefone)} | Sem tel: ${fmtNum(d.clientes_sem_telefone || 0)}`;
+      document.getElementById('eComTel').textContent = fmtNum(d.clientes_com_telefone);
+      document.getElementById('eSemTel').textContent = fmtNum(d.clientes_sem_telefone || 0);
+      document.getElementById('eComNasc').textContent = fmtNum(d.clientes_com_nascimento || 0);
       document.getElementById('kVipRisk').textContent = `${fmtNum(d.clientes_vip_em_risco)} / ${fmtNum(d.clientes_vip_total)}`;
       document.getElementById('kVipRev').textContent = `Em risco: ${fmtBRL(d.faturamento_mensal_vips_em_risco)}/mês`;
       document.getElementById('kInativos').textContent = fmtNum(d.clientes_inativos_30d_mais);
@@ -528,6 +581,56 @@
           <td>${u.posto_principal}</td>
         </tr>
       `).join('');
+    }
+
+    async function downloadMissingPhoneTemplate() {
+      const res = await fetch('/commercial/customers/missing-phone/export.csv?limit=3000', { headers: getHeaders() });
+      if (!res.ok) { showError('Falha ao baixar modelo dos clientes sem telefone.'); return; }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = `clientes_sem_telefone_modelo_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(objUrl);
+    }
+
+    function handleCustCsvDrop(event) {
+      event.preventDefault();
+      document.getElementById('custDropzone').classList.remove('dragover');
+      const file = event.dataTransfer?.files?.[0];
+      if (file) uploadCustomerCsvFile(file);
+    }
+
+    function handleCustCsvSelect(event) {
+      const file = event.target?.files?.[0];
+      if (file) uploadCustomerCsvFile(file);
+      event.target.value = '';
+    }
+
+    async function uploadCustomerCsvFile(file) {
+      const okBar = document.getElementById('custUploadOk');
+      okBar.style.display = 'block';
+      okBar.textContent = `⏳ Processando "${file.name}" e re-executando motor comercial...`;
+      try {
+        const text = await file.text();
+        const res = await apiFetch('/commercial/customers/upload-csv', {
+          method: 'POST',
+          body: JSON.stringify({
+            csv_content: text,
+            default_ddd: '81',
+            rerun_commercial: true
+          })
+        });
+        const destravadas = res.commercial_rerun?.campanhas_enfileiradas || 0;
+        okBar.textContent =
+          `✅ "${file.name}" importado! Matches: ID=${res.matches_por_id}, CPF=${res.matches_por_cpf}, Nome=${res.matches_por_nome_unico} | ` +
+          `Telefones atualizados: ${res.telefones_atualizados} | Nascimentos: ${res.nascimentos_atualizados} | ` +
+          `Novas campanhas destravadas: ${destravadas}.`;
+        await loadAll();
+      } catch (e) {
+        okBar.style.display = 'none';
+      }
     }
 
     async function loadAll() {

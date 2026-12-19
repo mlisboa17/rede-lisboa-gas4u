@@ -587,3 +587,74 @@ def test_resumo_executivo_matinal_postos_zerados_e_endpoints_briefing(tmp_path: 
     api_resp = client.get("/briefing/latest", params={"target_date": "2026-12-18"})
     assert api_resp.status_code == 200
     assert api_resp.json()["briefing"]["auditoria"]["rajadas_turno_no_dia"] == 1
+
+
+def test_enriquecimento_clientes_csv_destrava_campanhas_e_aniversariante(tmp_path: Path) -> None:
+    from intelligence.server import create_app
+
+    store = IntelligenceStore(tmp_path / "enrich_cust.db")
+    ref_date = date(2026, 12, 18)
+
+    # 4 clientes sem telefone: 1 por ID (inativo 35d), 1 por CPF (aniversariante hoje!),
+    # 1 por nome unico, e 2 homonimos que devem ser ignorados por seguranca.
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "E_ID", "nome": "Joao Sem Tel"},
+            {"id_tx_pessoa": "E_CPF", "cpf": "12345678901", "nome": "Ana Aniversario"},
+            {"id_tx_pessoa": "E_NOME", "nome": "Beatriz Unica"},
+            {"id_tx_pessoa": "E_HOM1", "nome": "Carlos Silva"},
+            {"id_tx_pessoa": "E_HOM2", "nome": "Carlos Silva"},
+        ]
+    )
+    store.upsert_operations(
+        [
+            _make_op(990, pessoa="E_ID", cliente_nome="Joao Sem Tel", data_hora="2026-11-13 10:00:00", total=120.0),
+            _make_op(991, pessoa="E_CPF", cliente_nome="Ana Aniversario", data_hora="2026-12-10 10:00:00", total=100.0),
+            _make_op(992, pessoa="E_NOME", cliente_nome="Beatriz Unica", data_hora="2026-11-10 10:00:00", total=90.0),
+            _make_op(993, pessoa="E_HOM1", cliente_nome="Carlos Silva", data_hora="2026-11-10 10:00:00", total=90.0),
+            _make_op(994, pessoa="E_HOM2", cliente_nome="Carlos Silva", data_hora="2026-11-10 10:00:00", total=90.0),
+        ]
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_commercial_store] = lambda: store
+    client = TestClient(app)
+
+    # 1) Template de clientes sem telefone lista os 5
+    tmpl = client.get("/commercial/customers/missing-phone/export.csv", params={"reference_date": "2026-12-18"})
+    assert tmpl.status_code == 200
+    tmpl_txt = tmpl.content.decode("utf-8-sig")
+    assert "E_ID;Joao Sem Tel" in tmpl_txt
+    assert "telefone_preencher;data_nascimento_preencher" in tmpl_txt
+
+    # 2) Upload CSV enriquece por ID, CPF, nome unico, e recusa nome ambiguo
+    csv_body = (
+        "id_tx_pessoa;cpf;nome;telefone;data_nascimento\n"
+        "E_ID;;Joao Sem Tel;(81) 99999-1111;\n"
+        ";123.456.789-01;;81988882222;18/12/1990\n"
+        ";;BEATRIZ ÚNICA;997773333;\n"
+        ";;Carlos Silva;81966664444;\n"
+    )
+    up = client.post(
+        "/commercial/customers/upload-csv",
+        json={
+            "csv_content": csv_body,
+            "default_ddd": "81",
+            "rerun_commercial": True,
+            "reference_date": "2026-12-18",
+        },
+    )
+    assert up.status_code == 200
+    res = up.json()
+    assert res["matches_por_id"] == 1
+    assert res["matches_por_cpf"] == 1
+    assert res["matches_por_nome_unico"] == 1
+    assert res["ignorados_nome_ambiguo"] == 1
+    assert res["telefones_atualizados"] == 3
+    assert res["nascimentos_atualizados"] == 1
+
+    # Campanhas destravadas automaticamente: E_ID (INATIVO_30D), E_NOME (INATIVO_30D), E_CPF (ANIVERSARIO)!
+    rerun = res["commercial_rerun"]
+    assert rerun["campanhas_enfileiradas"] == 3
+    assert rerun["por_tipo"].get("ANIVERSARIO") == 1
+    assert rerun["por_tipo"].get("INATIVO_30D") == 2

@@ -521,6 +521,8 @@ class CommercialEngine:
             "total_clientes_bruto": len(all_profiles),
             "contas_excluidas_anomalia": len(anomalies),
             "clientes_com_telefone": sum(1 for p in profiles if p.telefone),
+            "clientes_sem_telefone": sum(1 for p in profiles if not p.telefone),
+            "clientes_com_nascimento": sum(1 for p in profiles if p.data_nascimento),
             "clientes_opt_out_lgpd": sum(1 for p in profiles if p.opt_out),
             "por_segmento": {
                 "ativo_0_15d": seg_counts.get("ativo", 0),
