@@ -133,11 +133,36 @@
     .filters {
       display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
     }
-    select, input[type="text"] {
+    .global-filters {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .filter-group {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    }
+    .filter-label {
+      font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;
+    }
+    .preset-btn {
+      padding: 6px 10px; font-size: 12px; border-radius: 999px;
+    }
+    .preset-btn.active {
+      background: rgba(249, 115, 22, 0.2); border-color: var(--accent); color: #fed7aa;
+    }
+    .btn-ghost {
+      background: transparent; border: 1px dashed var(--border); color: var(--muted); padding: 7px 11px; font-size: 12px;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(249, 115, 22, 0.08); }
+    select, input[type="text"], input[type="date"], input[type="search"], input[type="number"] {
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 10px; font-size: 13px;
+      padding: 7px 10px; font-size: 13px;
     }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -216,6 +241,27 @@
       <span id="frentistaNotice"></span>
     </div>
 
+    <section class="global-filters" aria-label="Filtros globais da Auditoria">
+      <div class="filter-group">
+        <span class="filter-label">🔎 Filtro Global:</span>
+        <button class="preset-btn active" id="pAll" onclick="applyPreset('all')">Tudo</button>
+        <button class="preset-btn" id="pMonth" onclick="applyPreset('month')">Mês atual</button>
+        <button class="preset-btn" id="p30d" onclick="applyPreset('30d')">30 dias</button>
+        <button class="preset-btn" id="p7d" onclick="applyPreset('7d')">7 dias</button>
+        <button class="preset-btn" id="p1d" onclick="applyPreset('1d')">Último dia</button>
+      </div>
+      <div class="filter-group">
+        <label class="filter-label" for="gInicio">De</label>
+        <input type="date" id="gInicio" onchange="onGlobalFilterChange()" />
+        <label class="filter-label" for="gFim">Até</label>
+        <input type="date" id="gFim" onchange="onGlobalFilterChange()" />
+        <select id="gPosto" onchange="onGlobalPostoChange()">
+          <option value="">Todos os postos</option>
+        </select>
+        <button class="btn-ghost" onclick="resetGlobalFilters()">🧹 Limpar tudo</button>
+      </div>
+    </section>
+
     <section class="kpis" id="kpis">
       <div class="kpi"><label>Abastecimentos Analisados</label><div class="val" id="kTotalOps">—</div><div class="sub">Base histórica sincronizada</div></div>
       <div class="kpi"><label>💰 Descontos em Alertas</label><div class="val high" id="kDescRs">—</div><div class="sub" id="kDescSub">Ops únicas: —</div></div>
@@ -283,11 +329,15 @@
             <option value="justificada_outro">Justificada (Outro)</option>
             <option value="confirmada">Confirmada</option>
           </select>
+          <input type="date" id="fInicio" title="Data inicial" onchange="loadAlerts()" />
+          <input type="date" id="fFim" title="Data final" onchange="loadAlerts()" />
+          <input type="search" id="fSearch" placeholder="🔍 Buscar ID, conta ou resumo..." style="min-width:210px;" oninput="debounceAlerts()" />
           <select id="fLimit" onchange="loadAlerts()">
             <option value="50">50 linhas</option>
             <option value="150" selected>150 linhas</option>
             <option value="500">500 linhas</option>
           </select>
+          <button class="btn-ghost" onclick="resetAlertsFilters()">🧹 Limpar</button>
         </div>
 
         <div class="table-wrap">
@@ -319,6 +369,15 @@
           <select id="finPosto" onchange="renderFinanceTable()">
             <option value="">Todos os postos</option>
           </select>
+          <select id="finSort" onchange="renderFinanceTable()">
+            <option value="desc_rs">Ordenar: Maior desconto (R$)</option>
+            <option value="qtd_alertas">Ordenar: Mais alertas</option>
+            <option value="ops">Ordenar: Mais ops únicas</option>
+            <option value="mes">Ordenar: Mês mais recente</option>
+          </select>
+          <input type="search" id="finSearch" placeholder="🔍 Filtrar posto ou mês..." oninput="renderFinanceTable()" />
+          <button class="btn-ghost" onclick="resetFinanceFilters()">🧹 Limpar</button>
+          <button onclick="exportFinanceCsv()">📥 Exportar Impacto CSV</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -364,6 +423,19 @@
           </div>
           <div id="uploadOk" class="ok-bar"></div>
         </div>
+        <div class="filters">
+          <select id="rPosto" onchange="loadRanking()">
+            <option value="">Todos os postos</option>
+          </select>
+          <select id="rPriority" onchange="loadRanking()">
+            <option value="">Todas prioridades</option>
+            <option value="alta">🔴 Alta</option>
+            <option value="media">🟠 Média</option>
+            <option value="baixa">🟢 Baixa</option>
+          </select>
+          <input type="search" id="rSearch" placeholder="🔍 Buscar nome ou CPF..." oninput="debounceRanking()" />
+          <button class="btn-ghost" onclick="resetRankingFilters()">🧹 Limpar</button>
+        </div>
         <div id="rankingContent"></div>
       </div>
     </section>
@@ -399,7 +471,97 @@
     const KEY_STORAGE = 'rede_lisboa_audit_key';
     let currentAlerts = [];
     let financeRows = [];
+    let lastFilteredFinanceRows = [];
     let selectedAlert = null;
+    let maxOpDate = null;
+    let alertDebounceTimer = null;
+    let rankingDebounceTimer = null;
+
+    function debounceAlerts() {
+      clearTimeout(alertDebounceTimer);
+      alertDebounceTimer = setTimeout(() => loadAlerts(), 240);
+    }
+
+    function debounceRanking() {
+      clearTimeout(rankingDebounceTimer);
+      rankingDebounceTimer = setTimeout(() => loadRanking(), 240);
+    }
+
+    function isoMinusDays(isoStr, days) {
+      const dt = new Date(isoStr + 'T12:00:00Z');
+      dt.setUTCDate(dt.getUTCDate() - days);
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function setPresetActive(id) {
+      ['pAll', 'pMonth', 'p30d', 'p7d', 'p1d'].forEach(pid => {
+        const el = document.getElementById(pid);
+        if (el) el.classList.toggle('active', pid === id);
+      });
+    }
+
+    function applyPreset(preset) {
+      const ref = maxOpDate || new Date().toISOString().slice(0, 10);
+      let ini = '';
+      let fim = '';
+      if (preset === 'month') { ini = ref.slice(0, 7) + '-01'; fim = ref; setPresetActive('pMonth'); }
+      else if (preset === '30d') { ini = isoMinusDays(ref, 29); fim = ref; setPresetActive('p30d'); }
+      else if (preset === '7d') { ini = isoMinusDays(ref, 6); fim = ref; setPresetActive('p7d'); }
+      else if (preset === '1d') { ini = ref; fim = ref; setPresetActive('p1d'); }
+      else { setPresetActive('pAll'); }
+      document.getElementById('gInicio').value = ini;
+      document.getElementById('gFim').value = fim;
+      document.getElementById('fInicio').value = ini;
+      document.getElementById('fFim').value = fim;
+      loadAll();
+    }
+
+    function onGlobalFilterChange() {
+      setPresetActive('');
+      document.getElementById('fInicio').value = document.getElementById('gInicio').value;
+      document.getElementById('fFim').value = document.getElementById('gFim').value;
+      loadAll();
+    }
+
+    function onGlobalPostoChange() {
+      const p = document.getElementById('gPosto').value;
+      document.getElementById('fPosto').value = p;
+      document.getElementById('finPosto').value = p;
+      document.getElementById('rPosto').value = p;
+      loadAll();
+    }
+
+    function resetGlobalFilters() {
+      document.getElementById('gInicio').value = '';
+      document.getElementById('gFim').value = '';
+      document.getElementById('gPosto').value = '';
+      document.getElementById('fPosto').value = '';
+      document.getElementById('fRule').value = '';
+      document.getElementById('fSev').value = '';
+      document.getElementById('fStatus').value = 'aberta';
+      document.getElementById('fInicio').value = '';
+      document.getElementById('fFim').value = '';
+      document.getElementById('fSearch').value = '';
+      document.getElementById('finMes').value = '';
+      document.getElementById('finPosto').value = '';
+      document.getElementById('finSort').value = 'desc_rs';
+      document.getElementById('finSearch').value = '';
+      document.getElementById('rPosto').value = '';
+      document.getElementById('rPriority').value = '';
+      document.getElementById('rSearch').value = '';
+      setPresetActive('pAll');
+      loadAll();
+    }
+
+    function populatePostoSelect(selId, postos, defaultLabel = 'Todos os postos') {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">${defaultLabel}</option>` + postos.map(p =>
+        `<option value="${p.id_posto}">${p.id_posto} — ${p.posto_nome}</option>`
+      ).join('');
+      sel.value = prev;
+    }
 
     function getHeaders() {
       const key = sessionStorage.getItem(KEY_STORAGE) || '';
@@ -456,7 +618,18 @@
     }
 
     async function loadDashboard() {
-      const d = await apiFetch('/audit/dashboard');
+      const dashParams = new URLSearchParams();
+      const gIni = document.getElementById('gInicio').value;
+      const gFim = document.getElementById('gFim').value;
+      const gPosto = document.getElementById('gPosto').value;
+      if (gIni) dashParams.set('data_inicio', gIni);
+      if (gFim) dashParams.set('data_fim', gFim);
+      if (gPosto) dashParams.set('id_posto', gPosto);
+
+      const q = dashParams.toString();
+      const d = await apiFetch('/audit/dashboard' + (q ? '?' + q : ''));
+      if (d.data_max_operacao) maxOpDate = d.data_max_operacao;
+
       const fin = d.resumo_financeiro || {};
       document.getElementById('kTotalOps').textContent = fmtNum(d.total_abastecimentos_analisados);
       document.getElementById('kDescRs').textContent = fmtBRL(fin.total_desconto_rs || 0);
@@ -473,7 +646,14 @@
         ? 'ℹ️ Frentista ainda não enviado pela GAS4YOU — suba o CSV do WebPosto na aba Ranking.'
         : `✅ Cobertura de frentista: ${d.cobertura_cpf_frentista_pct}%`;
 
-      // Posto chart & select options
+      // Popula selects globais e por setor usando catalogo completo de postos
+      const allPostos = d.postos_disponiveis || (d.ocorrencias_por_posto || []).map(p => ({ id_posto: p.id_posto, posto_nome: p.posto_nome }));
+      populatePostoSelect('gPosto', allPostos);
+      populatePostoSelect('fPosto', allPostos);
+      populatePostoSelect('finPosto', allPostos);
+      populatePostoSelect('rPosto', allPostos);
+
+      // Posto chart
       const postos = d.ocorrencias_por_posto || [];
       const maxVal = Math.max(1, ...postos.map(p => p.total_alertas));
       const chart = document.getElementById('postoChart');
@@ -483,14 +663,7 @@
           <div class="bar-track"><div class="bar-fill" style="width:${Math.round((p.total_alertas / maxVal) * 100)}%"></div></div>
           <div class="bar-num"><strong>${fmtNum(p.total_alertas)}</strong> • <span class="money">${fmtBRL(p.total_desconto_rs || 0)}</span></div>
         </div>
-      `).join('') || '<div class="empty">Nenhuma ocorrência registrada.</div>';
-
-      const sel = document.getElementById('fPosto');
-      const prev = sel.value;
-      sel.innerHTML = '<option value="">Todos os postos</option>' + postos.map(p =>
-        `<option value="${p.id_posto}">${p.id_posto} — ${p.posto_nome} (${p.total_alertas})</option>`
-      ).join('');
-      sel.value = prev;
+      `).join('') || '<div class="empty">Nenhuma ocorrência para o filtro selecionado.</div>';
 
       // Impacto financeiro por posto e mes
       financeRows = d.impacto_financeiro_por_posto_mes || [];
@@ -499,53 +672,90 @@
       const prevMes = finMesSel.value;
       finMesSel.innerHTML = '<option value="">Todos os meses</option>' + meses.map(m => `<option value="${m}">${m}</option>`).join('');
       finMesSel.value = prevMes;
-
-      const finPostoSel = document.getElementById('finPosto');
-      const prevFinP = finPostoSel.value;
-      const finPostos = [...new Map(financeRows.map(r => [r.id_posto, r.posto_nome])).entries()].sort((a,b) => a[0]-b[0]);
-      finPostoSel.innerHTML = '<option value="">Todos os postos</option>' + finPostos.map(([id, nm]) => `<option value="${id}">${id} — ${nm}</option>`).join('');
-      finPostoSel.value = prevFinP;
       renderFinanceTable();
 
       // Rule chips
+      const activeRule = document.getElementById('fRule').value;
       const rules = Object.entries(d.por_regra || {});
       document.getElementById('ruleChips').innerHTML = rules.map(([code, count]) => `
-        <div class="chip" onclick="selectRule('${code}')">
+        <div class="chip ${activeRule === code ? 'active' : ''}" onclick="selectRule('${code}')">
           <span>${code}</span><strong>${fmtNum(count)}</strong>
         </div>
-      `).join('') || '<div class="empty">Sem alertas por regra.</div>';
+      `).join('') || '<div class="empty">Sem alertas por regra no período.</div>';
+    }
 
-      // Ranking
+    async function loadRanking() {
+      const params = new URLSearchParams();
+      params.set('limit', '100');
+      const posto = document.getElementById('rPosto').value;
+      const prio = document.getElementById('rPriority').value;
+      const search = document.getElementById('rSearch').value.trim();
+      const gIni = document.getElementById('gInicio').value;
+      const gFim = document.getElementById('gFim').value;
+      if (posto) params.set('id_posto', posto);
+      if (prio) params.set('priority', prio);
+      if (search) params.set('search', search);
+      if (gIni) params.set('data_inicio', gIni);
+      if (gFim) params.set('data_fim', gFim);
+
+      const data = await apiFetch('/audit/ranking/attendants?' + params.toString());
+      const rank = data.ranking || [];
       const rDiv = document.getElementById('rankingContent');
-      const rank = d.ranking_frentistas || [];
       if (!rank.length) {
-        rDiv.innerHTML = `
-          <div class="empty">
-            <p style="margin-bottom:8px;"><strong>Ranking de frentistas aguardando CSV do WebPosto.</strong></p>
-            <p style="font-size:13px;">Arraste acima o relatório CSV de abastecimentos exportado do WebPosto para cruzar os frentistas automaticamente e acender o ranking aqui.</p>
-          </div>`;
-      } else {
-        rDiv.innerHTML = `
-          <div class="table-wrap"><table>
-            <thead><tr><th>Frentista</th><th>CPF</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
-            <tbody>${rank.map(r => `
-              <tr>
-                <td>${r.nome_frentista}</td>
-                <td><code>${r.frentista_mascarado}</code></td>
-                <td>${fmtNum(r.abastecimentos)}</td>
-                <td>${fmtNum(r.alertas_pendentes)}</td>
-                <td>${fmtNum(r.alertas_alta_prioridade)}</td>
-                <td><span class="badge sev-${r.prioridade_verificacao === 'alta' ? 'alta' : r.prioridade_verificacao === 'media' ? 'investigar' : 'atencao'}">${r.prioridade_verificacao}</span></td>
-              </tr>`).join('')}
-            </tbody>
-          </table></div>`;
+        const hasFilter = Boolean(posto || prio || search || gIni || gFim);
+        rDiv.innerHTML = hasFilter
+          ? '<div class="empty">Nenhum frentista encontrado com os filtros aplicados.</div>'
+          : `<div class="empty">
+              <p style="margin-bottom:8px;"><strong>Ranking de frentistas aguardando CSV do WebPosto.</strong></p>
+              <p style="font-size:13px;">Arraste acima o relatório CSV de abastecimentos exportado do WebPosto para cruzar os frentistas automaticamente e acender o ranking aqui.</p>
+            </div>`;
+        return;
       }
+      rDiv.innerHTML = `
+        <div class="table-wrap"><table>
+          <thead><tr><th>Frentista</th><th>CPF</th><th>Posto Principal</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
+          <tbody>${rank.map(r => `
+            <tr>
+              <td>${r.nome_frentista}</td>
+              <td><code>${r.frentista_mascarado}</code></td>
+              <td><strong>${r.id_posto_principal || '—'}</strong> ${r.posto_nome || ''}</td>
+              <td>${fmtNum(r.abastecimentos)}</td>
+              <td>${fmtNum(r.alertas_pendentes)}</td>
+              <td>${fmtNum(r.alertas_alta_prioridade)}</td>
+              <td><span class="badge sev-${r.prioridade_verificacao === 'alta' ? 'alta' : r.prioridade_verificacao === 'media' ? 'investigar' : 'atencao'}">${r.prioridade_verificacao}</span></td>
+            </tr>`).join('')}
+          </tbody>
+        </table></div>`;
+    }
+
+    function resetRankingFilters() {
+      document.getElementById('rPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('rPriority').value = '';
+      document.getElementById('rSearch').value = '';
+      loadRanking();
     }
 
     function renderFinanceTable() {
       const m = document.getElementById('finMes').value;
       const p = document.getElementById('finPosto').value;
-      const rows = financeRows.filter(r => (!m || r.mes === m) && (!p || String(r.id_posto) === p));
+      const sortBy = document.getElementById('finSort').value;
+      const q = (document.getElementById('finSearch').value || '').trim().toLowerCase();
+      let rows = financeRows.filter(r => {
+        if (m && r.mes !== m) return false;
+        if (p && String(r.id_posto) !== p) return false;
+        if (q) {
+          const hay = `${r.mes} ${r.id_posto} ${r.posto_nome}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      rows = [...rows].sort((a, b) => {
+        if (sortBy === 'qtd_alertas') return b.qtd_alertas - a.qtd_alertas || b.total_desconto_rs - a.total_desconto_rs;
+        if (sortBy === 'ops') return b.operacoes_unicas - a.operacoes_unicas || b.total_desconto_rs - a.total_desconto_rs;
+        if (sortBy === 'mes') return b.mes.localeCompare(a.mes) || b.total_desconto_rs - a.total_desconto_rs;
+        return b.total_desconto_rs - a.total_desconto_rs;
+      });
+      lastFilteredFinanceRows = rows;
       const tbody = document.getElementById('financeBody');
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="empty">Sem impacto financeiro para o filtro selecionado.</td></tr>';
@@ -569,13 +779,40 @@
         </tr>
       `).join('') + `
         <tr style="background:rgba(249,115,22,0.1); font-weight:700;">
-          <td colspan="2">TOTAL FILTRADO</td>
+          <td colspan="2">TOTAL FILTRADO (${rows.length} linhas)</td>
           <td>${fmtNum(totAlerts)}</td>
           <td>${fmtNum(totOps)}</td>
           <td>${Number(totLit).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</td>
           <td>${fmtBRL(totVal)}</td>
           <td class="money">${fmtBRL(totDesc)}</td>
         </tr>`;
+    }
+
+    function resetFinanceFilters() {
+      document.getElementById('finMes').value = '';
+      document.getElementById('finPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('finSort').value = 'desc_rs';
+      document.getElementById('finSearch').value = '';
+      renderFinanceTable();
+    }
+
+    function exportFinanceCsv() {
+      if (!lastFilteredFinanceRows.length) { showError('Sem linhas financeiras para exportar.'); return; }
+      const header = ['mes', 'id_posto', 'posto_nome', 'qtd_alertas', 'operacoes_unicas', 'total_litros', 'total_valor_rs', 'total_desconto_rs'];
+      const lines = [header.join(';')].concat(
+        lastFilteredFinanceRows.map(r => [
+          r.mes, r.id_posto, `"${String(r.posto_nome || '').replace(/"/g, '""')}"`,
+          r.qtd_alertas, r.operacoes_unicas,
+          Number(r.total_litros).toFixed(2), Number(r.total_valor_rs).toFixed(2), Number(r.total_desconto_rs).toFixed(2)
+        ].join(';'))
+      );
+      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `auditoria_impacto_financeiro_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     }
 
     function handleCsvDrop(event) {
@@ -624,13 +861,30 @@
       const rule = document.getElementById('fRule').value;
       const sev = document.getElementById('fSev').value;
       const st = document.getElementById('fStatus').value;
+      const ini = document.getElementById('fInicio').value;
+      const fim = document.getElementById('fFim').value;
+      const search = document.getElementById('fSearch').value.trim();
       const lim = document.getElementById('fLimit').value;
       if (posto) params.set('id_posto', posto);
       if (rule) params.set('rule_code', rule);
       if (sev) params.set('severity', sev);
       if (st) params.set('status', st);
+      if (ini) params.set('data_inicio', ini);
+      if (fim) params.set('data_fim', fim);
+      if (search) params.set('search', search);
       if (lim) params.set('limit', lim);
       return params;
+    }
+
+    function resetAlertsFilters() {
+      document.getElementById('fPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('fRule').value = '';
+      document.getElementById('fSev').value = '';
+      document.getElementById('fStatus').value = 'aberta';
+      document.getElementById('fInicio').value = document.getElementById('gInicio').value;
+      document.getElementById('fFim').value = document.getElementById('gFim').value;
+      document.getElementById('fSearch').value = '';
+      loadAlerts();
     }
 
     async function loadAlerts() {
@@ -658,17 +912,33 @@
     }
 
     function selectPosto(id) {
+      document.getElementById('gPosto').value = String(id);
       document.getElementById('fPosto').value = String(id);
+      document.getElementById('finPosto').value = String(id);
+      document.getElementById('rPosto').value = String(id);
       switchTab('alerts');
-      loadAlerts();
+      loadAll();
     }
-    function clearPostoFilter() { document.getElementById('fPosto').value = ''; loadAlerts(); }
+    function clearPostoFilter() {
+      document.getElementById('gPosto').value = '';
+      document.getElementById('fPosto').value = '';
+      document.getElementById('finPosto').value = '';
+      document.getElementById('rPosto').value = '';
+      loadAll();
+    }
     function selectRule(code) {
       document.getElementById('fRule').value = code;
       switchTab('alerts');
       loadAlerts();
+      document.querySelectorAll('#ruleChips .chip').forEach(c => {
+        c.classList.toggle('active', c.querySelector('span')?.textContent === code);
+      });
     }
-    function clearRuleFilter() { document.getElementById('fRule').value = ''; loadAlerts(); }
+    function clearRuleFilter() {
+      document.getElementById('fRule').value = '';
+      document.querySelectorAll('#ruleChips .chip').forEach(c => c.classList.remove('active'));
+      loadAlerts();
+    }
 
     function openModal(idx) {
       selectedAlert = currentAlerts[idx];
@@ -741,7 +1011,8 @@
     }
 
     async function loadAll() {
-      await Promise.all([loadDashboard(), loadAlerts()]);
+      await loadDashboard();
+      await Promise.all([loadAlerts(), loadRanking()]);
     }
 
     loadAll();

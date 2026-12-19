@@ -36,13 +36,19 @@
     .brand h1 { font-size: 18px; font-weight: 700; }
     .brand small { color: var(--muted); font-size: 12px; display: block; }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button, .btn, input[type="date"] {
+    button, .btn, input[type="date"], select, input[type="search"] {
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none;
+      padding: 7px 11px; font-size: 13px; font-weight: 600; text-decoration: none;
     }
+    button, .btn, select { cursor: pointer; }
+    input[type="search"] { font-weight: 400; }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
     button:hover, .btn:hover { background: #1e304d; }
     .btn-primary { background: var(--accent); color: #082f49; border-color: var(--accent); }
+    .btn-ghost { background: transparent; border: 1px dashed var(--border); color: var(--muted); font-size: 12px; }
+    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
     main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
     .alert-banner {
       background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45);
@@ -89,7 +95,11 @@
     </div>
     <div class="actions">
       <a class="btn" href="/">← Portal</a>
+      <select id="bPosto" onchange="loadBriefing()">
+        <option value="">Todos os 9 postos</option>
+      </select>
       <input type="date" id="targetDate" onchange="loadBriefing()" />
+      <button class="btn-ghost" onclick="resetGlobalBriefing()">🧹 Limpar</button>
       <button onclick="promptKey()">🔑 Chave API</button>
       <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar p/ WhatsApp</button>
       <button onclick="loadBriefing()">↻ Atualizar</button>
@@ -110,7 +120,23 @@
 
     <section class="grid-2">
       <div class="panel">
-        <h2>⛽ Saúde Operacional dos 9 Postos</h2>
+        <h2>⛽ Saúde Operacional dos Postos</h2>
+        <div class="filters">
+          <select id="pStatus" onchange="renderPostosTable()">
+            <option value="">Todos status</option>
+            <option value="ativo">✅ Ativo no dia</option>
+            <option value="sem_movimento_dia">⚠️ Sem mov. no dia</option>
+            <option value="sem_movimento_7d">🚨 Zerado 7+ dias</option>
+          </select>
+          <select id="pSort" onchange="renderPostosTable()">
+            <option value="id">Ordenar: Código do posto</option>
+            <option value="fat_desc">Ordenar: Maior fat. dia</option>
+            <option value="ops_desc">Ordenar: Mais ops dia</option>
+            <option value="ops7_desc">Ordenar: Mais ops 7d</option>
+          </select>
+          <input type="search" id="pSearch" placeholder="🔍 Filtrar posto..." style="min-width:155px;" oninput="renderPostosTable()" />
+          <button class="btn-ghost" onclick="resetPostosFilter()">🧹 Limpar</button>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead><tr><th>Posto</th><th>Unidade</th><th>Ops Dia</th><th>Fat. Dia</th><th>Ops 7d</th><th>Último Mov.</th><th>Status</th></tr></thead>
@@ -130,6 +156,22 @@
 
     <section class="panel">
       <h2>🚨 Destaques de Auditoria do Dia</h2>
+      <div class="filters">
+        <select id="dPosto" onchange="renderDestaquesTable()">
+          <option value="">Todos os postos</option>
+        </select>
+        <select id="dRule" onchange="renderDestaquesTable()">
+          <option value="">Todas as regras</option>
+        </select>
+        <select id="dSev" onchange="renderDestaquesTable()">
+          <option value="">Todas severidades</option>
+          <option value="alta">🔴 Alta</option>
+          <option value="investigar">🟠 Investigar</option>
+          <option value="atencao">🟡 Atenção</option>
+        </select>
+        <input type="search" id="dSearch" placeholder="🔍 Buscar ID, conta ou resumo..." style="min-width:210px;" oninput="renderDestaquesTable()" />
+        <button class="btn-ghost" onclick="resetDestaquesFilter()">🧹 Limpar</button>
+      </div>
       <div style="overflow-x:auto;">
         <table>
           <thead><tr><th>ID</th><th>Posto</th><th>Regra</th><th>Sev.</th><th>Conta (ID)</th><th>Resumo</th></tr></thead>
@@ -142,6 +184,8 @@
   <script>
     const KEY_STORAGE = 'rede_lisboa_audit_key';
     let lastWaText = '';
+    let postosRows = [];
+    let destaquesRows = [];
 
     function getHeaders() {
       const key = sessionStorage.getItem(KEY_STORAGE) || '';
@@ -154,10 +198,101 @@
     function fmtNum(n) { return Number(n || 0).toLocaleString('pt-BR'); }
     function fmtBRL(n) { return 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+    function resetGlobalBriefing() {
+      document.getElementById('bPosto').value = '';
+      document.getElementById('targetDate').value = '';
+      document.getElementById('pStatus').value = '';
+      document.getElementById('pSort').value = 'id';
+      document.getElementById('pSearch').value = '';
+      document.getElementById('dPosto').value = '';
+      document.getElementById('dRule').value = '';
+      document.getElementById('dSev').value = '';
+      document.getElementById('dSearch').value = '';
+      loadBriefing();
+    }
+
+    function resetPostosFilter() {
+      document.getElementById('pStatus').value = '';
+      document.getElementById('pSort').value = 'id';
+      document.getElementById('pSearch').value = '';
+      renderPostosTable();
+    }
+
+    function resetDestaquesFilter() {
+      document.getElementById('dPosto').value = '';
+      document.getElementById('dRule').value = '';
+      document.getElementById('dSev').value = '';
+      document.getElementById('dSearch').value = '';
+      renderDestaquesTable();
+    }
+
+    function renderPostosTable() {
+      const st = document.getElementById('pStatus').value;
+      const sortBy = document.getElementById('pSort').value;
+      const q = (document.getElementById('pSearch').value || '').trim().toLowerCase();
+      let rows = postosRows.filter(p => {
+        if (st && p.status_operacional !== st) return false;
+        if (q && !`${p.id_posto} ${p.posto_nome}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      rows = [...rows].sort((a, b) => {
+        if (sortBy === 'fat_desc') return b.total_dia_rs - a.total_dia_rs || a.id_posto - b.id_posto;
+        if (sortBy === 'ops_desc') return b.ops_dia - a.ops_dia || a.id_posto - b.id_posto;
+        if (sortBy === 'ops7_desc') return b.ops_7d - a.ops_7d || a.id_posto - b.id_posto;
+        return a.id_posto - b.id_posto;
+      });
+      document.getElementById('postosBody').innerHTML = rows.length
+        ? rows.map(p => `
+            <tr>
+              <td><strong>${p.id_posto}</strong></td>
+              <td>${p.posto_nome}</td>
+              <td>${fmtNum(p.ops_dia)}</td>
+              <td>${fmtBRL(p.total_dia_rs)}</td>
+              <td>${fmtNum(p.ops_7d)}</td>
+              <td>${p.ultimo_movimento || '—'}</td>
+              <td><span class="badge st-${p.status_operacional}">${p.status_operacional}</span></td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:20px;">Nenhum posto encontrado para esse filtro.</td></tr>';
+    }
+
+    function renderDestaquesTable() {
+      const posto = document.getElementById('dPosto').value;
+      const rule = document.getElementById('dRule').value;
+      const sev = document.getElementById('dSev').value;
+      const q = (document.getElementById('dSearch').value || '').trim().toLowerCase();
+      const rows = destaquesRows.filter(a => {
+        if (posto && String(a.id_posto) !== posto) return false;
+        if (rule && a.rule_code !== rule) return false;
+        if (sev && a.severity !== sev) return false;
+        if (q) {
+          const hay = `${a.id} ${a.id_posto} ${a.posto_nome || ''} ${a.rule_code} ${a.id_tx_pessoa || ''} ${a.summary || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      document.getElementById('destaquesBody').innerHTML = rows.length
+        ? rows.map(a => `
+            <tr>
+              <td>#${a.id}</td>
+              <td><strong>${a.id_posto}</strong> ${a.posto_nome || ''}</td>
+              <td><code>${a.rule_code}</code></td>
+              <td>${a.severity.toUpperCase()}</td>
+              <td><code>${a.id_tx_pessoa || '—'}</code></td>
+              <td>${a.summary}</td>
+            </tr>`).join('')
+        : '<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">Nenhum alerta encontrado para os filtros aplicados.</td></tr>';
+    }
+
     async function loadBriefing() {
       const errBar = document.getElementById('errBar');
+      const params = new URLSearchParams();
       const dt = document.getElementById('targetDate').value;
-      const url = '/briefing/latest' + (dt ? '?target_date=' + encodeURIComponent(dt) : '');
+      const bPosto = document.getElementById('bPosto').value;
+      if (dt) params.set('target_date', dt);
+      if (bPosto) params.set('id_posto', bPosto);
+      const qs = params.toString();
+      const url = '/briefing/latest' + (qs ? '?' + qs : '');
       const res = await fetch(url, { headers: getHeaders() });
       if (!res.ok) {
         errBar.style.display = 'block';
@@ -169,8 +304,18 @@
       const b = payload.briefing;
       lastWaText = payload.whatsapp_text || '';
 
+      // Popula catalogo de postos no filtro global
+      const cat = b.postos_catalogo || [];
+      const bSel = document.getElementById('bPosto');
+      const prevB = bSel.value;
+      bSel.innerHTML = `<option value="">Todos os ${cat.length || 9} postos</option>` + cat.map(p =>
+        `<option value="${p.id_posto}">${p.id_posto} — ${p.posto_nome}</option>`
+      ).join('');
+      bSel.value = prevB;
+
       document.getElementById('targetDate').value = b.data_referencia;
-      document.getElementById('subHeader').textContent = `Data-base: ${b.data_referencia} • Mês: ${b.mes_referencia} • Gerado em ${b.gerado_em}`;
+      const scopeLabel = b.filtros?.id_posto ? `Posto ${b.filtros.id_posto} (${b.filtros.posto_nome || ''})` : 'Rede Completa';
+      document.getElementById('subHeader').textContent = `${scopeLabel} • Data-base: ${b.data_referencia} • Mês: ${b.mes_referencia}`;
 
       const op = b.operacao_rede;
       const au = b.auditoria;
@@ -196,32 +341,25 @@
       document.getElementById('kRoi').textContent = fmtBRL(cm.receita_recuperada_rs);
       document.getElementById('kCampPend').textContent = `${fmtNum(cm.campanhas_pendentes)} campanhas pendentes`;
 
-      document.getElementById('postosBody').innerHTML = op.por_posto.map(p => `
-        <tr>
-          <td><strong>${p.id_posto}</strong></td>
-          <td>${p.posto_nome}</td>
-          <td>${fmtNum(p.ops_dia)}</td>
-          <td>${fmtBRL(p.total_dia_rs)}</td>
-          <td>${fmtNum(p.ops_7d)}</td>
-          <td>${p.ultimo_movimento || '—'}</td>
-          <td><span class="badge st-${p.status_operacional}">${p.status_operacional}</span></td>
-        </tr>
-      `).join('');
+      postosRows = op.por_posto || [];
+      renderPostosTable();
 
       document.getElementById('waBox').textContent = lastWaText;
 
-      const dest = au.destaques_do_dia || [];
-      document.getElementById('destaquesBody').innerHTML = dest.length
-        ? dest.map(a => `
-            <tr>
-              <td>#${a.id}</td>
-              <td><strong>${a.id_posto}</strong> ${a.posto_nome || ''}</td>
-              <td><code>${a.rule_code}</code></td>
-              <td>${a.severity.toUpperCase()}</td>
-              <td><code>${a.id_tx_pessoa || '—'}</code></td>
-              <td>${a.summary}</td>
-            </tr>`).join('')
-        : '<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:20px;">Nenhum alerta novo nesta data.</td></tr>';
+      destaquesRows = au.destaques_do_dia || [];
+      const dPostoSel = document.getElementById('dPosto');
+      const prevDp = dPostoSel.value;
+      const dPostos = [...new Map(destaquesRows.map(a => [a.id_posto, a.posto_nome || String(a.id_posto)])).entries()].sort((a,b) => a[0]-b[0]);
+      dPostoSel.innerHTML = '<option value="">Todos os postos</option>' + dPostos.map(([id, nm]) => `<option value="${id}">${id} — ${nm}</option>`).join('');
+      dPostoSel.value = prevDp;
+
+      const dRuleSel = document.getElementById('dRule');
+      const prevDr = dRuleSel.value;
+      const dRules = [...new Set(destaquesRows.map(a => a.rule_code))].sort();
+      dRuleSel.innerHTML = '<option value="">Todas as regras</option>' + dRules.map(r => `<option value="${r}">${r}</option>`).join('');
+      dRuleSel.value = prevDr;
+
+      renderDestaquesTable();
     }
 
     async function copyWhatsApp() {

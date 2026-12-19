@@ -487,8 +487,29 @@ class CommercialEngine:
 
     # -- Painel e Consultas Comerciais -----------------------------------------
 
-    def get_dashboard(self, *, reference_date: Optional[date] = None) -> dict[str, Any]:
-        ref_date, all_profiles = self.build_customer_profiles(reference_date=reference_date)
+    def get_dashboard(
+        self,
+        *,
+        reference_date: Optional[date] = None,
+        id_posto: Optional[int] = None,
+    ) -> dict[str, Any]:
+        ref_date, raw_profiles = self.build_customer_profiles(reference_date=reference_date)
+
+        # Catalogo de postos sempre completo (para popular selects mesmo quando filtrado)
+        postos_counter: dict[int, tuple[str, int]] = {}
+        for p in raw_profiles:
+            nome_atual, cnt = postos_counter.get(p.posto_principal_id, (p.posto_principal_nome, 0))
+            postos_counter[p.posto_principal_id] = (nome_atual or p.posto_principal_nome, cnt + 1)
+        postos_disponiveis = [
+            {"id_posto": pid, "posto_nome": info[0], "total_clientes": info[1]}
+            for pid, info in sorted(postos_counter.items())
+        ]
+
+        all_profiles = (
+            [p for p in raw_profiles if p.posto_principal_id == id_posto]
+            if id_posto is not None
+            else raw_profiles
+        )
         anomalies = [p for p in all_profiles if p.bloqueado_anomalia]
         profiles = [p for p in all_profiles if not p.bloqueado_anomalia]
         seg_counts = Counter(p.segmento for p in profiles)
@@ -502,12 +523,16 @@ class CommercialEngine:
         migrando = [p for p in profiles if p.migrou_de_posto]
 
         with self.store.connect() as conn:
+            camp_where = "WHERE id_posto_principal = ?" if id_posto is not None else ""
+            camp_params: tuple[Any, ...] = (id_posto,) if id_posto is not None else ()
             camp_rows = conn.execute(
-                """
+                f"""
                 SELECT status, COUNT(*) AS n, SUM(recovered_revenue) AS receita
                 FROM commercial_campaigns
+                {camp_where}
                 GROUP BY status
-                """
+                """,
+                camp_params,
             ).fetchall()
 
         camp_by_status = {r["status"]: int(r["n"]) for r in camp_rows}
@@ -517,6 +542,8 @@ class CommercialEngine:
 
         return {
             "data_referencia": ref_date.isoformat(),
+            "filtros": {"id_posto": id_posto},
+            "postos_disponiveis": postos_disponiveis,
             "total_clientes": len(profiles),
             "total_clientes_bruto": len(all_profiles),
             "contas_excluidas_anomalia": len(anomalies),
@@ -558,6 +585,13 @@ class CommercialEngine:
         self,
         *,
         segment: Optional[str] = None,
+        id_posto: Optional[int] = None,
+        has_phone: Optional[bool] = None,
+        opt_out: Optional[bool] = None,
+        min_days: Optional[int] = None,
+        max_days: Optional[int] = None,
+        min_spend: Optional[float] = None,
+        search: Optional[str] = None,
         only_vip: bool = False,
         only_cycle_overdue: bool = False,
         only_frequency_drop: bool = False,
@@ -568,6 +602,7 @@ class CommercialEngine:
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         _, profiles = self.build_customer_profiles(reference_date=reference_date)
+        search_norm = search.strip().lower() if search and search.strip() else ""
         filtered = []
         for p in profiles:
             if only_anomalies:
@@ -577,6 +612,22 @@ class CommercialEngine:
                 continue
             if segment and p.segmento != segment:
                 continue
+            if id_posto is not None and p.posto_principal_id != id_posto:
+                continue
+            if has_phone is True and not p.telefone:
+                continue
+            if has_phone is False and p.telefone:
+                continue
+            if opt_out is True and not p.opt_out:
+                continue
+            if opt_out is False and p.opt_out:
+                continue
+            if min_days is not None and p.dias_sem_abastecer < min_days:
+                continue
+            if max_days is not None and p.dias_sem_abastecer > max_days:
+                continue
+            if min_spend is not None and p.total_gasto < min_spend:
+                continue
             if only_vip and not p.is_vip:
                 continue
             if only_cycle_overdue and not p.ciclo_ultrapassado:
@@ -585,6 +636,10 @@ class CommercialEngine:
                 continue
             if only_station_migration and not p.migrou_de_posto:
                 continue
+            if search_norm:
+                haystack = f"{p.id_tx_pessoa} {p.nome} {p.posto_principal_nome}".lower()
+                if search_norm not in haystack:
+                    continue
             filtered.append(p)
 
         filtered.sort(key=lambda x: (x.is_vip, x.receita_mensal_estimada, x.total_gasto), reverse=True)
@@ -610,6 +665,7 @@ class CommercialEngine:
                 "ticket_medio": p.ticket_medio,
                 "receita_mensal_estimada": p.receita_mensal_estimada,
                 "total_gasto": p.total_gasto,
+                "id_posto_principal": p.posto_principal_id,
                 "posto_principal": p.posto_principal_nome,
                 "migrou_de_posto": p.migrou_de_posto,
                 "posto_anterior": p.posto_anterior_nome,
@@ -622,6 +678,10 @@ class CommercialEngine:
         *,
         status: Optional[str] = None,
         campaign_type: Optional[str] = None,
+        id_posto: Optional[int] = None,
+        segment: Optional[str] = None,
+        min_receita: Optional[float] = None,
+        search: Optional[str] = None,
         limit: int = 50,
         include_phone: bool = False,
     ) -> list[dict[str, Any]]:
@@ -633,6 +693,22 @@ class CommercialEngine:
         if campaign_type:
             clauses.append("c.campaign_type = ?")
             params.append(campaign_type)
+        if id_posto is not None:
+            clauses.append("c.id_posto_principal = ?")
+            params.append(id_posto)
+        if segment:
+            clauses.append("c.segment = ?")
+            params.append(segment)
+        if min_receita is not None:
+            clauses.append("c.receita_mensal_estimada >= ?")
+            params.append(min_receita)
+        if search and search.strip():
+            like = f"%{search.strip().lower()}%"
+            clauses.append(
+                "(LOWER(c.id_tx_pessoa) LIKE ? OR LOWER(COALESCE(cu.nome, '')) LIKE ? "
+                "OR LOWER(COALESCE(c.posto_principal_nome, '')) LIKE ? OR LOWER(COALESCE(c.message_text, '')) LIKE ?)"
+            )
+            params.extend([like, like, like, like])
 
         sql = f"""
         SELECT c.*, cu.telefone AS cliente_telefone, cu.nome AS cliente_nome

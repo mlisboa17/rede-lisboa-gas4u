@@ -86,9 +86,18 @@ class RunAuditRequest(BaseModel):
 
 
 @audit_router.get("/dashboard")
-def audit_dashboard(store: IntelligenceStore = Depends(get_audit_store)) -> dict[str, Any]:
-    """Painel consolidado de auditoria, alertas por posto e ranking de frentistas."""
-    return AuditEngine(store).get_dashboard()
+def audit_dashboard(
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Painel consolidado de auditoria, impacto R$ por posto/mes e ranking (filtraveis)."""
+    return AuditEngine(store).get_dashboard(
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        id_posto=id_posto,
+    )
 
 
 @audit_router.get("/alerts")
@@ -97,6 +106,9 @@ def list_audit_alerts(
     severity: Optional[Literal["atencao", "investigar", "alta"]] = Query(default=None),
     id_posto: Optional[int] = Query(default=None, ge=1),
     rule_code: Optional[str] = Query(default=None),
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    search: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=500),
     store: IntelligenceStore = Depends(get_audit_store),
 ) -> dict[str, Any]:
@@ -106,6 +118,9 @@ def list_audit_alerts(
         severity=severity,
         id_posto=id_posto,
         rule_code=rule_code,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        search=search,
         limit=limit,
     )
     return {"total": len(items), "alertas": items}
@@ -117,6 +132,9 @@ def export_audit_alerts_csv(
     severity: Optional[Literal["atencao", "investigar", "alta"]] = Query(default=None),
     id_posto: Optional[int] = Query(default=None, ge=1),
     rule_code: Optional[str] = Query(default=None),
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    search: Optional[str] = Query(default=None),
     limit: int = Query(default=1000, ge=1, le=5000),
     store: IntelligenceStore = Depends(get_audit_store),
 ) -> Response:
@@ -126,6 +144,9 @@ def export_audit_alerts_csv(
         severity=severity,
         id_posto=id_posto,
         rule_code=rule_code,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        search=search,
         limit=limit,
     )
     buf = io.StringIO()
@@ -189,11 +210,23 @@ def export_audit_alerts_csv(
 
 @audit_router.get("/ranking/attendants")
 def attendant_ranking(
-    limit: int = Query(default=20, ge=1, le=200),
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    priority: Optional[Literal["alta", "media", "baixa"]] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
     store: IntelligenceStore = Depends(get_audit_store),
 ) -> dict[str, Any]:
-    """Ranking de prioridade de verificacao por frentista (nao constitui culpa)."""
-    items = AuditEngine(store).get_attendant_ranking(limit=limit)
+    """Ranking de prioridade de verificacao por frentista (filtravel por posto, periodo, prioridade e busca)."""
+    items = AuditEngine(store).get_attendant_ranking(
+        limit=limit,
+        id_posto=id_posto,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        priority=priority,
+        search=search,
+    )
     return {
         "aviso": "Ranking indica volume de ocorrencias para verificacao, nao culpa.",
         "total": len(items),

@@ -702,47 +702,105 @@ class AuditEngine:
 
     # -- Painel e Rankings -----------------------------------------------------
 
-    def get_dashboard(self) -> dict[str, Any]:
-        """Retorna indicadores consolidados para o Painel de Auditoria (sem PII crua)."""
+    def get_dashboard(
+        self,
+        *,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None,
+        id_posto: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Retorna indicadores consolidados para o Painel de Auditoria (filtraveis por periodo/posto)."""
+        op_clauses = ["1=1"]
+        op_params: list[Any] = []
+        al_clauses = ["1=1"]
+        al_params: list[Any] = []
+
+        if data_inicio is not None:
+            op_clauses.append("data_dia >= ?")
+            op_params.append(data_inicio.isoformat())
+            al_clauses.append("data_referencia >= ?")
+            al_params.append(data_inicio.isoformat())
+        if data_fim is not None:
+            op_clauses.append("data_dia <= ?")
+            op_params.append(data_fim.isoformat())
+            al_clauses.append("data_referencia <= ?")
+            al_params.append(data_fim.isoformat())
+        if id_posto is not None:
+            op_clauses.append("id_posto = ?")
+            op_params.append(id_posto)
+            al_clauses.append("id_posto = ?")
+            al_params.append(id_posto)
+
+        op_where = " AND ".join(op_clauses)
+        al_where = " AND ".join(al_clauses)
+
         with self.store.connect() as conn:
-            total_ops = conn.execute("SELECT COUNT(*) AS n FROM operations").fetchone()["n"]
+            total_ops = conn.execute(f"SELECT COUNT(*) AS n FROM operations WHERE {op_where}", op_params).fetchone()["n"]
             ops_com_frentista = conn.execute(
-                "SELECT COUNT(*) AS n FROM operations WHERE cpf_frentista IS NOT NULL"
+                f"SELECT COUNT(*) AS n FROM operations WHERE {op_where} AND cpf_frentista IS NOT NULL",
+                op_params,
             ).fetchone()["n"]
 
             status_rows = conn.execute(
-                "SELECT status, COUNT(*) AS n FROM audit_alerts GROUP BY status"
+                f"SELECT status, COUNT(*) AS n FROM audit_alerts WHERE {al_where} GROUP BY status",
+                al_params,
             ).fetchall()
             by_status = {r["status"]: r["n"] for r in status_rows}
 
             sev_rows = conn.execute(
-                "SELECT severity, COUNT(*) AS n FROM audit_alerts WHERE status IN ('aberta', 'em_analise') GROUP BY severity"
+                f"SELECT severity, COUNT(*) AS n FROM audit_alerts WHERE {al_where} AND status IN ('aberta', 'em_analise') GROUP BY severity",
+                al_params,
             ).fetchall()
             open_by_sev = {r["severity"]: r["n"] for r in sev_rows}
 
             rule_rows = conn.execute(
-                "SELECT rule_code, COUNT(*) AS n FROM audit_alerts GROUP BY rule_code ORDER BY n DESC"
+                f"SELECT rule_code, COUNT(*) AS n FROM audit_alerts WHERE {al_where} GROUP BY rule_code ORDER BY n DESC",
+                al_params,
             ).fetchall()
             by_rule = {r["rule_code"]: r["n"] for r in rule_rows}
 
             posto_rows = conn.execute(
-                """
+                f"""
                 SELECT id_posto,
                        MAX(posto_nome) AS posto_nome,
                        COUNT(*) AS total_alertas,
                        SUM(CASE WHEN status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS pendentes,
                        SUM(CASE WHEN severity = 'alta' AND status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alta_prioridade
                 FROM audit_alerts
+                WHERE {al_where}
                 GROUP BY id_posto
                 ORDER BY alta_prioridade DESC, pendentes DESC
-                """
+                """,
+                al_params,
             ).fetchall()
 
             cpfs_repetidos = conn.execute(
-                "SELECT COUNT(DISTINCT id_tx_pessoa) AS n FROM audit_alerts WHERE rule_code IN ('CPF_REPETIDO_DIA', 'CPF_REPETIDO_FRENTISTA_DIA')"
+                f"SELECT COUNT(DISTINCT id_tx_pessoa) AS n FROM audit_alerts WHERE {al_where} AND rule_code IN ('CPF_REPETIDO_DIA', 'CPF_REPETIDO_FRENTISTA_DIA')",
+                al_params,
             ).fetchone()["n"]
 
-            fin_summary, fin_by_posto_mes, fin_by_posto = self._compute_financial_impact(conn)
+            fin_summary, fin_by_posto_mes, fin_by_posto = self._compute_financial_impact(
+                conn, data_inicio=data_inicio, data_fim=data_fim, id_posto=id_posto
+            )
+
+            all_postos_rows = conn.execute(
+                """
+                SELECT id_posto, MAX(posto_nome) AS posto_nome
+                FROM (
+                    SELECT id_posto, posto_nome FROM operations WHERE id_posto IS NOT NULL
+                    UNION ALL
+                    SELECT id_posto, posto_nome FROM audit_alerts WHERE id_posto IS NOT NULL
+                )
+                GROUP BY id_posto
+                ORDER BY id_posto ASC
+                """
+            ).fetchall()
+            postos_disponiveis = [
+                {"id_posto": int(r["id_posto"]), "posto_nome": r["posto_nome"] or str(r["id_posto"])}
+                for r in all_postos_rows
+            ]
+            max_day_row = conn.execute("SELECT MAX(data_dia) AS max_d FROM operations").fetchone()
+            data_max_operacao = max_day_row["max_d"] if max_day_row else None
 
         ocorrencias_posto = []
         for r in posto_rows:
@@ -758,6 +816,13 @@ class AuditEngine:
                 "Indicadores de auditoria sinalizam anomalias para verificacao humana "
                 "e NAO constituem prova de fraude ou culpa."
             ),
+            "filtros": {
+                "data_inicio": data_inicio.isoformat() if data_inicio else None,
+                "data_fim": data_fim.isoformat() if data_fim else None,
+                "id_posto": id_posto,
+            },
+            "data_max_operacao": data_max_operacao,
+            "postos_disponiveis": postos_disponiveis,
             "total_abastecimentos_analisados": total_ops,
             "cobertura_cpf_frentista_pct": round((ops_com_frentista / total_ops) * 100.0, 2) if total_ops else 0.0,
             "cpfs_com_repeticao_sinalizada": cpfs_repetidos,
@@ -773,23 +838,43 @@ class AuditEngine:
             "resumo_financeiro": fin_summary,
             "impacto_financeiro_por_posto_mes": fin_by_posto_mes,
             "ocorrencias_por_posto": ocorrencias_posto,
-            "ranking_frentistas": self.get_attendant_ranking(limit=20),
+            "ranking_frentistas": self.get_attendant_ranking(
+                limit=50, id_posto=id_posto, data_inicio=data_inicio, data_fim=data_fim
+            ),
         }
 
     def _compute_financial_impact(
-        self, conn: Any
+        self,
+        conn: Any,
+        *,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None,
+        id_posto: Optional[int] = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[int, dict[str, Any]]]:
         """
         Calcula o impacto financeiro real em R$ de descontos concedidos em operacoes
         sinalizadas (excluindo alertas ja justificados), deduplicado por `id_operacao`
         para nunca contar o mesmo abastecimento duas vezes, agrupado por posto e mes.
         """
+        clauses = ["status NOT IN ('justificada_frota', 'justificada_outro')"]
+        params: list[Any] = []
+        if data_inicio is not None:
+            clauses.append("data_referencia >= ?")
+            params.append(data_inicio.isoformat())
+        if data_fim is not None:
+            clauses.append("data_referencia <= ?")
+            params.append(data_fim.isoformat())
+        if id_posto is not None:
+            clauses.append("id_posto = ?")
+            params.append(id_posto)
+
         alert_rows = conn.execute(
-            """
+            f"""
             SELECT id_posto, posto_nome, substr(data_referencia, 1, 7) AS mes, evidence_json
             FROM audit_alerts
-            WHERE status NOT IN ('justificada_frota', 'justificada_outro')
-            """
+            WHERE {' AND '.join(clauses)}
+            """,
+            params,
         ).fetchall()
 
         op_ids_all: set[int] = set()
@@ -900,34 +985,69 @@ class AuditEngine:
         }
         return summary, fin_list, by_posto
 
-    def get_attendant_ranking(self, limit: int = 20) -> list[dict[str, Any]]:
-        """Ranking de anomalias por frentista (prioridade de verificacao, CPF mascarado)."""
+    def get_attendant_ranking(
+        self,
+        *,
+        limit: int = 20,
+        id_posto: Optional[int] = None,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None,
+        priority: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        """Ranking de anomalias por frentista (filtravel por posto, periodo, prioridade e busca)."""
+        op_clauses = ["cpf_frentista IS NOT NULL"]
+        op_params: list[Any] = []
+        al_clauses = ["cpf_frentista IS NOT NULL"]
+        al_params: list[Any] = []
+
+        if id_posto is not None:
+            op_clauses.append("id_posto = ?")
+            op_params.append(id_posto)
+            al_clauses.append("id_posto = ?")
+            al_params.append(id_posto)
+        if data_inicio is not None:
+            op_clauses.append("data_dia >= ?")
+            op_params.append(data_inicio.isoformat())
+            al_clauses.append("data_referencia >= ?")
+            al_params.append(data_inicio.isoformat())
+        if data_fim is not None:
+            op_clauses.append("data_dia <= ?")
+            op_params.append(data_fim.isoformat())
+            al_clauses.append("data_referencia <= ?")
+            al_params.append(data_fim.isoformat())
+
         with self.store.connect() as conn:
             ops_rows = conn.execute(
-                """
+                f"""
                 SELECT cpf_frentista,
                        MAX(nome_frentista) AS nome_frentista,
+                       MAX(id_posto) AS id_posto_principal,
+                       MAX(posto_nome) AS posto_nome,
                        COUNT(*) AS abastecimentos
                 FROM operations
-                WHERE cpf_frentista IS NOT NULL
+                WHERE {' AND '.join(op_clauses)}
                 GROUP BY cpf_frentista
-                """
+                """,
+                op_params,
             ).fetchall()
 
             alert_rows = conn.execute(
-                """
+                f"""
                 SELECT cpf_frentista,
                        COUNT(*) AS total_alertas,
                        SUM(CASE WHEN status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alertas_pendentes,
                        SUM(CASE WHEN severity = 'alta' AND status IN ('aberta', 'em_analise') THEN 1 ELSE 0 END) AS alertas_alta,
                        MAX(risk_score) AS max_risk_score
                 FROM audit_alerts
-                WHERE cpf_frentista IS NOT NULL
+                WHERE {' AND '.join(al_clauses)}
                 GROUP BY cpf_frentista
-                """
+                """,
+                al_params,
             ).fetchall()
 
         alerts_map = {r["cpf_frentista"]: dict(r) for r in alert_rows}
+        search_q = (search or "").strip().lower()
         ranking: list[dict[str, Any]] = []
         for row in ops_rows:
             cpf = row["cpf_frentista"]
@@ -940,10 +1060,21 @@ class AuditEngine:
                 prioridade = "media"
             else:
                 prioridade = "baixa"
+
+            if priority and prioridade != priority:
+                continue
+
+            nome = row["nome_frentista"] or "Nao informado"
+            masked = mask_cpf(cpf) or ""
+            if search_q and search_q not in nome.lower() and search_q not in masked.lower():
+                continue
+
             ranking.append(
                 {
-                    "frentista_mascarado": mask_cpf(cpf),
-                    "nome_frentista": row["nome_frentista"] or "Nao informado",
+                    "frentista_mascarado": masked,
+                    "nome_frentista": nome,
+                    "id_posto_principal": row["id_posto_principal"],
+                    "posto_nome": row["posto_nome"] or "",
                     "abastecimentos": int(row["abastecimentos"]),
                     "alertas_pendentes": pendentes,
                     "alertas_totais": int(al.get("total_alertas") or 0),
@@ -969,6 +1100,9 @@ class AuditEngine:
         severity: Optional[str] = None,
         id_posto: Optional[int] = None,
         rule_code: Optional[str] = None,
+        data_inicio: Optional[date] = None,
+        data_fim: Optional[date] = None,
+        search: Optional[str] = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         clauses = ["1=1"]
@@ -985,6 +1119,16 @@ class AuditEngine:
         if rule_code:
             clauses.append("rule_code = ?")
             params.append(rule_code)
+        if data_inicio is not None:
+            clauses.append("data_referencia >= ?")
+            params.append(data_inicio.isoformat())
+        if data_fim is not None:
+            clauses.append("data_referencia <= ?")
+            params.append(data_fim.isoformat())
+        if search and search.strip():
+            q = f"%{search.strip()}%"
+            clauses.append("(CAST(id AS TEXT) LIKE ? OR COALESCE(id_tx_pessoa, '') LIKE ? OR summary LIKE ? OR COALESCE(posto_nome, '') LIKE ?)")
+            params.extend([q, q, q, q])
 
         sql = f"""
         SELECT * FROM audit_alerts

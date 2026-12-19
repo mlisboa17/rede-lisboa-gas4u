@@ -60,9 +60,14 @@ def build_daily_briefing(
     *,
     target_date: Optional[date] = None,
     expected_stations: Optional[dict[int, str]] = None,
+    id_posto: Optional[int] = None,
 ) -> dict[str, Any]:
     """Monta o resumo executivo matinal completo para `target_date` (padrao: ultimo dia no banco)."""
-    stations_map = expected_stations if expected_stations is not None else _load_expected_stations()
+    all_stations_map = expected_stations if expected_stations is not None else _load_expected_stations()
+    if id_posto is not None:
+        stations_map = {id_posto: all_stations_map.get(id_posto, f"Posto {id_posto}")}
+    else:
+        stations_map = all_stations_map
 
     with store.connect() as conn:
         if target_date is None:
@@ -73,7 +78,7 @@ def build_daily_briefing(
         week_start_str = (target_date - timedelta(days=6)).isoformat()
         month_prefix = day_str[:7]
 
-        # 1) Saude operacional dos 9 postos (dia alvo e janela de 7 dias)
+        # 1) Saude operacional dos postos (dia alvo e janela de 7 dias)
         day_ops_rows = conn.execute(
             """
             SELECT id_posto, COUNT(*) AS ops, ROUND(SUM(total), 2) AS total_rs,
@@ -103,31 +108,44 @@ def build_daily_briefing(
         last_seen_map = {int(r["id_posto"]): r["ultimo_dia"] for r in last_seen_rows}
 
         # 2) Alertas do dia alvo e dos ultimos 7 dias + impacto financeiro deduplicado do dia
+        day_alert_where = ["data_referencia = ?", "status NOT IN ('justificada_frota', 'justificada_outro')"]
+        day_alert_params: list[Any] = [day_str]
+        if id_posto is not None:
+            day_alert_where.append("id_posto = ?")
+            day_alert_params.append(id_posto)
+
         day_alerts = [
             dict(r)
             for r in conn.execute(
-                """
+                f"""
                 SELECT id, rule_code, severity, risk_score, id_posto, posto_nome,
                        id_tx_pessoa, summary, status, evidence_json
                 FROM audit_alerts
-                WHERE data_referencia = ?
-                  AND status NOT IN ('justificada_frota', 'justificada_outro')
+                WHERE {' AND '.join(day_alert_where)}
                 ORDER BY risk_score DESC, id DESC
                 """,
-                (day_str,),
+                day_alert_params,
             ).fetchall()
         ]
 
+        week_alert_where = [
+            "data_referencia BETWEEN ? AND ?",
+            "status NOT IN ('justificada_frota', 'justificada_outro')",
+        ]
+        week_alert_params: list[Any] = [week_start_str, day_str]
+        if id_posto is not None:
+            week_alert_where.append("id_posto = ?")
+            week_alert_params.append(id_posto)
+
         week_alerts_row = conn.execute(
-            """
+            f"""
             SELECT COUNT(*) AS total_7d,
                    SUM(CASE WHEN severity = 'alta' THEN 1 ELSE 0 END) AS alta_7d,
                    SUM(CASE WHEN rule_code = 'RAJADA_FECHAMENTO_TURNO' THEN 1 ELSE 0 END) AS rajadas_7d
             FROM audit_alerts
-            WHERE data_referencia BETWEEN ? AND ?
-              AND status NOT IN ('justificada_frota', 'justificada_outro')
+            WHERE {' AND '.join(week_alert_where)}
             """,
-            (week_start_str, day_str),
+            week_alert_params,
         ).fetchone()
 
         # Desconto deduplicado nas operacoes com alerta no dia alvo
@@ -177,8 +195,8 @@ def build_daily_briefing(
             postos_zerados_7d.append(item)
 
     # Dashboards consolidados dos 2 motores
-    audit_dash = AuditEngine(store).get_dashboard()
-    comm_dash = CommercialEngine(store).get_dashboard(reference_date=target_date)
+    audit_dash = AuditEngine(store).get_dashboard(id_posto=id_posto)
+    comm_dash = CommercialEngine(store).get_dashboard(reference_date=target_date, id_posto=id_posto)
 
     # Impacto financeiro do mes corrente por posto
     mes_financeiro = [
@@ -193,6 +211,13 @@ def build_daily_briefing(
         "gerado_em": utc_now_iso(),
         "data_referencia": day_str,
         "mes_referencia": month_prefix,
+        "filtros": {
+            "id_posto": id_posto,
+            "posto_nome": all_stations_map.get(id_posto) if id_posto is not None else None,
+        },
+        "postos_catalogo": [
+            {"id_posto": pid, "posto_nome": nome} for pid, nome in sorted(all_stations_map.items())
+        ],
         "operacao_rede": {
             "total_postos_esperados": len(stations_map),
             "postos_ativos_no_dia": len(stations_map) - len(postos_zerados_dia),
@@ -215,7 +240,7 @@ def build_daily_briefing(
             "desconto_alertas_acumulado_rs": audit_dash["resumo_financeiro"]["total_desconto_rs"],
             "alertas_pendentes_total": audit_dash["alertas_pendentes"],
             "cobertura_cpf_frentista_pct": audit_dash["cobertura_cpf_frentista_pct"],
-            "top_postos_mes": mes_financeiro[:5],
+            "top_postos_mes": mes_financeiro[:9],
             "destaques_do_dia": [
                 {
                     "id": a["id"],
@@ -226,7 +251,7 @@ def build_daily_briefing(
                     "id_tx_pessoa": a["id_tx_pessoa"],
                     "summary": a["summary"],
                 }
-                for a in day_alerts[:8]
+                for a in day_alerts[:30]
             ],
         },
         "comercial": {
@@ -253,20 +278,36 @@ def render_whatsapp_text(b: dict[str, Any]) -> str:
     au = b["auditoria"]
     cm = b["comercial"]
 
+    filtros = b.get("filtros") or {}
+    escopo = (
+        f"POSTO {filtros['id_posto']} ({filtros.get('posto_nome') or filtros['id_posto']})"
+        if filtros.get("id_posto") is not None
+        else "REDE LISBOA"
+    )
+    secao_ops = (
+        f"*1. SAUDE OPERACIONAL ({escopo})*"
+        if filtros.get("id_posto") is not None
+        else f"*1. SAUDE OPERACIONAL ({op['total_postos_esperados']} POSTOS)*"
+    )
+
     lines = [
-        f"*RESUMO EXECUTIVO MATINAL — REDE LISBOA ({b['data_referencia']})*",
+        f"*RESUMO EXECUTIVO MATINAL — {escopo} ({b['data_referencia']})*",
         "",
-        "*1. SAUDE OPERACIONAL (9 POSTOS)*",
+        secao_ops,
         f"- Postos ativos no dia: {op['postos_ativos_no_dia']}/{op['total_postos_esperados']} ({_fmt_int(op['ops_totais_no_dia'])} ops | {_fmt_brl(op['faturamento_dia_rs'])})",
     ]
     if op["postos_zerados_7d"]:
         nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_7d"])
         lines.append(f"- ALERTA ZERADOS (7 dias): {nomes}")
-    elif op["postos_zerados_dia"]:
-        nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_dia"])
+    elif op["postos_zerados_no_dia"]:
+        nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_no_dia"])
         lines.append(f"- Sem movimento no dia: {nomes}")
     else:
-        lines.append("- Todos os 9 postos registraram movimento normalmente.")
+        lines.append(
+            "- Posto registrou movimento normalmente."
+            if filtros.get("id_posto") is not None
+            else f"- Todos os {op['total_postos_esperados']} postos registraram movimento normalmente."
+        )
 
     lines.extend(
         [
@@ -302,12 +343,19 @@ def render_markdown(b: dict[str, Any]) -> str:
     au = b["auditoria"]
     cm = b["comercial"]
 
+    filtros = b.get("filtros") or {}
+    escopo = (
+        f"Posto {filtros['id_posto']} ({filtros.get('posto_nome') or filtros['id_posto']})"
+        if filtros.get("id_posto") is not None
+        else "Rede Lisboa"
+    )
+
     lines = [
-        f"# Resumo Executivo Matinal — Rede Lisboa ({b['data_referencia']})",
+        f"# Resumo Executivo Matinal — {escopo} ({b['data_referencia']})",
         "",
         f"Gerado em `{b['gerado_em']}` | Mês de referência: `{b['mes_referencia']}`",
         "",
-        "## 1. Saúde Operacional dos 9 Postos",
+        f"## 1. Saúde Operacional ({op['total_postos_esperados']} {'Posto' if op['total_postos_esperados'] == 1 else 'Postos'})",
         "",
         f"- **Postos ativos no dia**: {op['postos_ativos_no_dia']}/{op['total_postos_esperados']}",
         f"- **Abastecimentos GAS4YOU no dia**: {_fmt_int(op['ops_totais_no_dia'])} ({_fmt_brl(op['faturamento_dia_rs'])})",

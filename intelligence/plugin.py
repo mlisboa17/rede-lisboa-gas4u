@@ -82,9 +82,12 @@ def mount_gas4u(
             target_date: Optional[date] = Query(
                 default=None, description="Data YYYY-MM-DD (padrao: ultimo dia no banco)."
             ),
+            id_posto: Optional[int] = Query(
+                default=None, description="Filtra o briefing para um unico posto (ex.: 425)."
+            ),
             store: IntelligenceStore = Depends(get_audit_store),
         ) -> dict[str, Any]:
-            briefing = build_daily_briefing(store, target_date=target_date)
+            briefing = build_daily_briefing(store, target_date=target_date, id_posto=id_posto)
             return {
                 "briefing": briefing,
                 "whatsapp_text": render_whatsapp_text(briefing),

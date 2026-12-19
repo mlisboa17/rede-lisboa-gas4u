@@ -83,15 +83,23 @@ class UploadCustomersCsvRequest(BaseModel):
 @commercial_router.get("/dashboard")
 def commercial_dashboard(
     reference_date: Optional[date] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None, description="Filtra o painel comercial por posto principal."),
     store: IntelligenceStore = Depends(get_commercial_store),
 ) -> dict[str, Any]:
     """Painel de retencao, inativos, VIPs em risco e ROI das campanhas."""
-    return CommercialEngine(store).get_dashboard(reference_date=reference_date)
+    return CommercialEngine(store).get_dashboard(reference_date=reference_date, id_posto=id_posto)
 
 
 @commercial_router.get("/customers")
 def list_commercial_customers(
     segment: Optional[Literal["ativo", "atencao", "inativo", "risco_elevado", "perdido"]] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None),
+    has_phone: Optional[bool] = Query(default=None),
+    opt_out: Optional[bool] = Query(default=None),
+    min_days: Optional[int] = Query(default=None, ge=0),
+    max_days: Optional[int] = Query(default=None, ge=0),
+    min_spend: Optional[float] = Query(default=None, ge=0),
+    search: Optional[str] = Query(default=None),
     only_vip: bool = Query(default=False),
     only_cycle_overdue: bool = Query(default=False),
     only_frequency_drop: bool = Query(default=False),
@@ -105,6 +113,13 @@ def list_commercial_customers(
     """Lista clientes priorizados por receita mensal em risco (exclui anomalias por padrao)."""
     items = CommercialEngine(store).list_priority_customers(
         segment=segment,
+        id_posto=id_posto,
+        has_phone=has_phone,
+        opt_out=opt_out,
+        min_days=min_days,
+        max_days=max_days,
+        min_spend=min_spend,
+        search=search,
         only_vip=only_vip,
         only_cycle_overdue=only_cycle_overdue,
         only_frequency_drop=only_frequency_drop,
@@ -121,6 +136,10 @@ def list_commercial_customers(
 def list_campaigns(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     campaign_type: Optional[str] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None),
+    segment: Optional[str] = Query(default=None),
+    min_receita: Optional[float] = Query(default=None, ge=0),
+    search: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=500),
     store: IntelligenceStore = Depends(get_commercial_store),
 ) -> dict[str, Any]:
@@ -128,6 +147,10 @@ def list_campaigns(
     items = CommercialEngine(store).list_campaigns(
         status=status_filter,
         campaign_type=campaign_type,
+        id_posto=id_posto,
+        segment=segment,
+        min_receita=min_receita,
+        search=search,
         limit=limit,
         include_phone=False,
     )
@@ -138,6 +161,10 @@ def list_campaigns(
 def export_campaigns_csv(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     campaign_type: Optional[str] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None),
+    segment: Optional[str] = Query(default=None),
+    min_receita: Optional[float] = Query(default=None, ge=0),
+    search: Optional[str] = Query(default=None),
     include_phone: bool = Query(default=False, description="Inclui telefone E.164 para disparo autorizado (LGPD)."),
     limit: int = Query(default=1000, ge=1, le=5000),
     store: IntelligenceStore = Depends(get_commercial_store),
@@ -146,6 +173,10 @@ def export_campaigns_csv(
     items = CommercialEngine(store).list_campaigns(
         status=status_filter,
         campaign_type=campaign_type,
+        id_posto=id_posto,
+        segment=segment,
+        min_receita=min_receita,
+        search=search,
         limit=limit,
         include_phone=include_phone,
     )
@@ -196,10 +227,18 @@ def export_campaigns_csv(
 @commercial_router.get("/customers/export.csv")
 def export_customers_csv(
     segment: Optional[Literal["ativo", "atencao", "inativo", "risco_elevado", "perdido"]] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None),
+    has_phone: Optional[bool] = Query(default=None),
+    opt_out: Optional[bool] = Query(default=None),
+    min_days: Optional[int] = Query(default=None, ge=0),
+    max_days: Optional[int] = Query(default=None, ge=0),
+    min_spend: Optional[float] = Query(default=None, ge=0),
+    search: Optional[str] = Query(default=None),
     only_vip: bool = Query(default=False),
     only_cycle_overdue: bool = Query(default=False),
     only_frequency_drop: bool = Query(default=False),
     only_station_migration: bool = Query(default=False),
+    only_anomalies: bool = Query(default=False),
     reference_date: Optional[date] = Query(default=None),
     limit: int = Query(default=1000, ge=1, le=5000),
     store: IntelligenceStore = Depends(get_commercial_store),
@@ -207,10 +246,18 @@ def export_customers_csv(
     """Exporta clientes priorizados em CSV UTF-8 (delimitador ';' para Excel PT-BR)."""
     items = CommercialEngine(store).list_priority_customers(
         segment=segment,
+        id_posto=id_posto,
+        has_phone=has_phone,
+        opt_out=opt_out,
+        min_days=min_days,
+        max_days=max_days,
+        min_spend=min_spend,
+        search=search,
         only_vip=only_vip,
         only_cycle_overdue=only_cycle_overdue,
         only_frequency_drop=only_frequency_drop,
         only_station_migration=only_station_migration,
+        only_anomalies=only_anomalies,
         reference_date=reference_date,
         limit=limit,
     )
@@ -271,6 +318,7 @@ def export_customers_csv(
 
 @commercial_router.get("/customers/missing-phone/export.csv")
 def export_missing_phone_template_csv(
+    id_posto: Optional[int] = Query(default=None),
     reference_date: Optional[date] = Query(default=None),
     limit: int = Query(default=2000, ge=1, le=5000),
     store: IntelligenceStore = Depends(get_commercial_store),
@@ -281,7 +329,12 @@ def export_missing_phone_template_csv(
     """
     _, all_profiles = CommercialEngine(store).build_customer_profiles(reference_date=reference_date)
     missing = [
-        p for p in all_profiles if not p.bloqueado_anomalia and not p.opt_out and not p.telefone
+        p
+        for p in all_profiles
+        if not p.bloqueado_anomalia
+        and not p.opt_out
+        and not p.telefone
+        and (id_posto is None or p.posto_principal_id == id_posto)
     ]
     missing.sort(key=lambda x: (x.is_vip, x.receita_mensal_estimada, x.total_gasto), reverse=True)
 

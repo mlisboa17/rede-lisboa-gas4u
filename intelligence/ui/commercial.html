@@ -99,10 +99,22 @@
     .tab.active { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #a7f3d0; }
 
     .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-    select, input[type="text"] {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+    .global-filters {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 12px 16px; margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
     }
+    .filter-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .filter-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+    .btn-ghost {
+      background: transparent; border: 1px dashed var(--border); color: var(--muted); padding: 7px 11px; font-size: 12px;
+    }
+    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(16, 185, 129, 0.08); }
+    select, input[type="text"], input[type="date"], input[type="search"], input[type="number"] {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
     label.chk { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
 
     .table-wrap { overflow-x: auto; }
@@ -170,6 +182,20 @@
       <span id="refDateInfo"></span>
     </div>
 
+    <section class="global-filters" aria-label="Filtros globais do Comercial">
+      <div class="filter-group">
+        <span class="filter-label">🔎 Filtro Global:</span>
+        <select id="gPosto" onchange="onGlobalPostoChange()">
+          <option value="">Todos os postos</option>
+        </select>
+        <label class="filter-label" for="gRefDate">Data-base</label>
+        <input type="date" id="gRefDate" onchange="loadAll()" />
+      </div>
+      <div class="filter-group">
+        <button class="btn-ghost" onclick="resetGlobalFilters()">🧹 Limpar todos os filtros</button>
+      </div>
+    </section>
+
     <section class="kpis">
       <div class="kpi"><label>Base Elegível de Clientes</label><div class="val" id="kTotal">—</div><div class="sub" id="kTel">Com telefone: —</div></div>
       <div class="kpi"><label>⭐ VIPs Reais em Risco</label><div class="val gold" id="kVipRisk">—</div><div class="sub" id="kVipRev">Receita/mês em risco: —</div></div>
@@ -196,6 +222,9 @@
 
       <div id="tabCampaigns">
         <div class="filters">
+          <select id="cPosto" onchange="loadCampaigns()">
+            <option value="">Todos os postos</option>
+          </select>
           <select id="cStatus" onchange="loadCampaigns()">
             <option value="pendente_aprovacao" selected>Status: Pendente aprovação</option>
             <option value="">Todos os status</option>
@@ -215,11 +244,22 @@
             <option value="QUEDA_FREQUENCIA">📉 Queda de Frequência</option>
             <option value="ANIVERSARIO">🎂 Aniversário</option>
           </select>
+          <select id="cSeg" onchange="loadCampaigns()">
+            <option value="">Todos segmentos</option>
+            <option value="ativo">Ativo (0–15d)</option>
+            <option value="atencao">Atenção (16–29d)</option>
+            <option value="inativo">Inativo (30–44d)</option>
+            <option value="risco_elevado">Risco Elevado (45–60d)</option>
+            <option value="perdido">Perdido (60d+)</option>
+          </select>
+          <input type="number" id="cMinRec" placeholder="Receita mín. R$" min="0" step="50" style="width:140px;" oninput="debounceCampaigns()" />
+          <input type="search" id="cSearch" placeholder="🔍 Buscar nome, ID ou texto..." style="min-width:200px;" oninput="debounceCampaigns()" />
           <select id="cLimit" onchange="loadCampaigns()">
             <option value="50">50 linhas</option>
             <option value="150" selected>150 linhas</option>
             <option value="500">500 linhas</option>
           </select>
+          <button class="btn-ghost" onclick="resetCampaignFilters()">🧹 Limpar</button>
         </div>
 
         <div class="table-wrap">
@@ -244,6 +284,9 @@
 
       <div id="tabCustomers" style="display:none;">
         <div class="filters">
+          <select id="uPosto" onchange="loadCustomers()">
+            <option value="">Todos os postos</option>
+          </select>
           <select id="uSeg" onchange="loadCustomers()">
             <option value="">Todos segmentos</option>
             <option value="ativo">Ativo (0–15d)</option>
@@ -252,6 +295,19 @@
             <option value="risco_elevado">Risco Elevado (45–60d)</option>
             <option value="perdido">Perdido (60d+)</option>
           </select>
+          <select id="uPhone" onchange="loadCustomers()">
+            <option value="">Telefone: Todos</option>
+            <option value="true">📞 Com telefone</option>
+            <option value="false">❌ Sem telefone</option>
+          </select>
+          <select id="uOptOut" onchange="loadCustomers()">
+            <option value="">LGPD: Todos</option>
+            <option value="false">✅ Elegíveis marketing</option>
+            <option value="true">🚫 Só Opt-out</option>
+          </select>
+          <input type="number" id="uMinDays" placeholder="Dias mín." min="0" style="width:98px;" oninput="debounceCustomers()" />
+          <input type="number" id="uMaxDays" placeholder="Dias máx." min="0" style="width:98px;" oninput="debounceCustomers()" />
+          <input type="search" id="uSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:185px;" oninput="debounceCustomers()" />
           <label class="chk"><input type="checkbox" id="uVip" onchange="loadCustomers()" /> Só VIPs</label>
           <label class="chk"><input type="checkbox" id="uCiclo" onchange="loadCustomers()" /> Ciclo ultrapassado</label>
           <label class="chk"><input type="checkbox" id="uQueda" onchange="loadCustomers()" /> Queda freq. ≥50%</label>
@@ -261,6 +317,7 @@
             <option value="150" selected>150 linhas</option>
             <option value="500">500 linhas</option>
           </select>
+          <button class="btn-ghost" onclick="resetCustomerFilters()">🧹 Limpar</button>
         </div>
 
         <div class="table-wrap">
@@ -288,6 +345,19 @@
       <div id="tabAnomalies" style="display:none;">
         <div class="banner" style="background:rgba(239,68,68,0.1); border-color:rgba(239,68,68,0.35); color:#fecaca;">
           <span>🚫 <strong>Blindagem Ativa:</strong> Estas contas foram separadas logicamente da base comercial por possuírem sinalização de alta prioridade em auditoria — não entram como VIP e não recebem campanhas de WhatsApp.</span>
+        </div>
+        <div class="filters">
+          <select id="aPosto" onchange="loadAnomalies()">
+            <option value="">Todos os postos</option>
+          </select>
+          <input type="number" id="aMinSpend" placeholder="Gasto mín. R$" min="0" step="100" style="width:135px;" oninput="debounceAnomalies()" />
+          <input type="search" id="aSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:200px;" oninput="debounceAnomalies()" />
+          <select id="aLimit" onchange="loadAnomalies()">
+            <option value="50">50 linhas</option>
+            <option value="200" selected>200 linhas</option>
+            <option value="500">500 linhas</option>
+          </select>
+          <button class="btn-ghost" onclick="resetAnomalyFilters()">🧹 Limpar</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -340,6 +410,89 @@
   <script>
     const KEY_STORAGE = 'rede_lisboa_commercial_key';
     let activeTab = 'campaigns';
+    let campDebounce = null;
+    let custDebounce = null;
+    let anomDebounce = null;
+
+    function debounceCampaigns() { clearTimeout(campDebounce); campDebounce = setTimeout(() => loadCampaigns(), 240); }
+    function debounceCustomers() { clearTimeout(custDebounce); custDebounce = setTimeout(() => loadCustomers(), 240); }
+    function debounceAnomalies() { clearTimeout(anomDebounce); anomDebounce = setTimeout(() => loadAnomalies(), 240); }
+
+    function populatePostoSelect(selId, postos) {
+      const sel = document.getElementById(selId);
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Todos os postos</option>' + postos.map(p =>
+        `<option value="${p.id_posto}">${p.id_posto} — ${p.posto_nome} (${fmtNum(p.total_clientes)})</option>`
+      ).join('');
+      sel.value = prev;
+    }
+
+    function onGlobalPostoChange() {
+      const p = document.getElementById('gPosto').value;
+      document.getElementById('cPosto').value = p;
+      document.getElementById('uPosto').value = p;
+      document.getElementById('aPosto').value = p;
+      loadAll();
+    }
+
+    function resetGlobalFilters() {
+      document.getElementById('gPosto').value = '';
+      document.getElementById('gRefDate').value = '';
+      document.getElementById('cPosto').value = '';
+      document.getElementById('cStatus').value = 'pendente_aprovacao';
+      document.getElementById('cType').value = '';
+      document.getElementById('cSeg').value = '';
+      document.getElementById('cMinRec').value = '';
+      document.getElementById('cSearch').value = '';
+      document.getElementById('uPosto').value = '';
+      document.getElementById('uSeg').value = '';
+      document.getElementById('uPhone').value = '';
+      document.getElementById('uOptOut').value = '';
+      document.getElementById('uMinDays').value = '';
+      document.getElementById('uMaxDays').value = '';
+      document.getElementById('uSearch').value = '';
+      document.getElementById('uVip').checked = false;
+      document.getElementById('uCiclo').checked = false;
+      document.getElementById('uQueda').checked = false;
+      document.getElementById('uMigra').checked = false;
+      document.getElementById('aPosto').value = '';
+      document.getElementById('aMinSpend').value = '';
+      document.getElementById('aSearch').value = '';
+      loadAll();
+    }
+
+    function resetCampaignFilters() {
+      document.getElementById('cPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('cStatus').value = 'pendente_aprovacao';
+      document.getElementById('cType').value = '';
+      document.getElementById('cSeg').value = '';
+      document.getElementById('cMinRec').value = '';
+      document.getElementById('cSearch').value = '';
+      loadCampaigns();
+    }
+
+    function resetCustomerFilters() {
+      document.getElementById('uPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('uSeg').value = '';
+      document.getElementById('uPhone').value = '';
+      document.getElementById('uOptOut').value = '';
+      document.getElementById('uMinDays').value = '';
+      document.getElementById('uMaxDays').value = '';
+      document.getElementById('uSearch').value = '';
+      document.getElementById('uVip').checked = false;
+      document.getElementById('uCiclo').checked = false;
+      document.getElementById('uQueda').checked = false;
+      document.getElementById('uMigra').checked = false;
+      loadCustomers();
+    }
+
+    function resetAnomalyFilters() {
+      document.getElementById('aPosto').value = document.getElementById('gPosto').value;
+      document.getElementById('aMinSpend').value = '';
+      document.getElementById('aSearch').value = '';
+      loadAnomalies();
+    }
 
     function getHeaders() {
       const key = sessionStorage.getItem(KEY_STORAGE) || '';
@@ -399,7 +552,23 @@
     }
 
     async function loadDashboard() {
-      const d = await apiFetch('/commercial/dashboard');
+      const params = new URLSearchParams();
+      const gPosto = document.getElementById('gPosto').value;
+      const gRef = document.getElementById('gRefDate').value;
+      if (gPosto) params.set('id_posto', gPosto);
+      if (gRef) params.set('reference_date', gRef);
+      const q = params.toString();
+      const d = await apiFetch('/commercial/dashboard' + (q ? '?' + q : ''));
+      if (!gRef && d.data_referencia) {
+        document.getElementById('gRefDate').value = d.data_referencia;
+      }
+
+      const postos = d.postos_disponiveis || [];
+      populatePostoSelect('gPosto', postos);
+      populatePostoSelect('cPosto', postos);
+      populatePostoSelect('uPosto', postos);
+      populatePostoSelect('aPosto', postos);
+
       document.getElementById('refDateInfo').textContent =
         `Data-base: ${d.data_referencia} • ROI: ${fmtBRL(d.campanhas?.receita_gerada_pos_campanha || 0)} (${d.campanhas?.taxa_conversao_pct || 0}%) • Opt-outs LGPD: ${fmtNum(d.clientes_opt_out_lgpd)}`;
       document.getElementById('kTotal').textContent = fmtNum(d.total_clientes);
@@ -439,16 +608,27 @@
       loadCustomers();
     }
 
-    async function loadCampaigns() {
+    function buildCampaignParams(limitOverride = null) {
       const params = new URLSearchParams();
+      const posto = document.getElementById('cPosto').value;
       const st = document.getElementById('cStatus').value;
       const tp = document.getElementById('cType').value;
-      const lim = document.getElementById('cLimit').value;
+      const seg = document.getElementById('cSeg').value;
+      const minRec = document.getElementById('cMinRec').value;
+      const search = document.getElementById('cSearch').value.trim();
+      const lim = limitOverride || document.getElementById('cLimit').value;
+      if (posto) params.set('id_posto', posto);
       if (st) params.set('status', st);
       if (tp) params.set('campaign_type', tp);
-      if (lim) params.set('limit', lim);
+      if (seg) params.set('segment', seg);
+      if (minRec) params.set('min_receita', minRec);
+      if (search) params.set('search', search);
+      if (lim) params.set('limit', String(lim));
+      return params;
+    }
 
-      const data = await apiFetch('/commercial/campaigns?' + params.toString());
+    async function loadCampaigns() {
+      const data = await apiFetch('/commercial/campaigns?' + buildCampaignParams().toString());
       const items = data.campanhas || [];
       const tbody = document.getElementById('campBody');
       if (!items.length) {
@@ -477,17 +657,34 @@
       `).join('');
     }
 
-    async function loadCustomers() {
+    function buildCustomerParams(limitOverride = null) {
       const params = new URLSearchParams();
+      const posto = document.getElementById('uPosto').value;
       const seg = document.getElementById('uSeg').value;
+      const phone = document.getElementById('uPhone').value;
+      const optOutVal = document.getElementById('uOptOut').value;
+      const minDays = document.getElementById('uMinDays').value;
+      const maxDays = document.getElementById('uMaxDays').value;
+      const search = document.getElementById('uSearch').value.trim();
+      const refDate = document.getElementById('gRefDate').value;
+      if (posto) params.set('id_posto', posto);
       if (seg) params.set('segment', seg);
+      if (phone) params.set('has_phone', phone);
+      if (optOutVal) params.set('opt_out', optOutVal);
+      if (minDays !== '') params.set('min_days', minDays);
+      if (maxDays !== '') params.set('max_days', maxDays);
+      if (search) params.set('search', search);
+      if (refDate) params.set('reference_date', refDate);
       if (document.getElementById('uVip').checked) params.set('only_vip', 'true');
       if (document.getElementById('uCiclo').checked) params.set('only_cycle_overdue', 'true');
       if (document.getElementById('uQueda').checked) params.set('only_frequency_drop', 'true');
       if (document.getElementById('uMigra').checked) params.set('only_station_migration', 'true');
-      params.set('limit', document.getElementById('uLimit').value);
+      params.set('limit', String(limitOverride || document.getElementById('uLimit').value));
+      return params;
+    }
 
-      const data = await apiFetch('/commercial/customers?' + params.toString());
+    async function loadCustomers() {
+      const data = await apiFetch('/commercial/customers?' + buildCustomerParams().toString());
       const items = data.clientes || [];
       const tbody = document.getElementById('custBody');
       if (!items.length) {
@@ -528,26 +725,34 @@
       await loadAll();
     }
 
+    function buildAnomalyParams(limitOverride = null) {
+      const params = new URLSearchParams();
+      params.set('only_anomalies', 'true');
+      const posto = document.getElementById('aPosto').value;
+      const minSpend = document.getElementById('aMinSpend').value;
+      const search = document.getElementById('aSearch').value.trim();
+      const refDate = document.getElementById('gRefDate').value;
+      if (posto) params.set('id_posto', posto);
+      if (minSpend !== '') params.set('min_spend', minSpend);
+      if (search) params.set('search', search);
+      if (refDate) params.set('reference_date', refDate);
+      params.set('limit', String(limitOverride || document.getElementById('aLimit').value));
+      return params;
+    }
+
     async function exportCurrentCsv() {
       let url = '';
       let fname = '';
+      const dtTag = new Date().toISOString().slice(0,10);
       if (activeTab === 'campaigns') {
-        const params = new URLSearchParams();
-        if (document.getElementById('cStatus').value) params.set('status', document.getElementById('cStatus').value);
-        if (document.getElementById('cType').value) params.set('campaign_type', document.getElementById('cType').value);
-        params.set('limit', '2000');
-        url = '/commercial/campaigns/export.csv?' + params.toString();
-        fname = `comercial_campanhas_${new Date().toISOString().slice(0,10)}.csv`;
+        url = '/commercial/campaigns/export.csv?' + buildCampaignParams(2000).toString();
+        fname = `comercial_campanhas_${dtTag}.csv`;
+      } else if (activeTab === 'anomalies') {
+        url = '/commercial/customers/export.csv?' + buildAnomalyParams(2000).toString();
+        fname = `comercial_anomalias_excluidas_${dtTag}.csv`;
       } else {
-        const params = new URLSearchParams();
-        if (document.getElementById('uSeg').value) params.set('segment', document.getElementById('uSeg').value);
-        if (document.getElementById('uVip').checked) params.set('only_vip', 'true');
-        if (document.getElementById('uCiclo').checked) params.set('only_cycle_overdue', 'true');
-        if (document.getElementById('uQueda').checked) params.set('only_frequency_drop', 'true');
-        if (document.getElementById('uMigra').checked) params.set('only_station_migration', 'true');
-        params.set('limit', '2000');
-        url = '/commercial/customers/export.csv?' + params.toString();
-        fname = `comercial_clientes_${new Date().toISOString().slice(0,10)}.csv`;
+        url = '/commercial/customers/export.csv?' + buildCustomerParams(2000).toString();
+        fname = `comercial_clientes_${dtTag}.csv`;
       }
       const res = await fetch(url, { headers: getHeaders() });
       if (!res.ok) { showError('Falha ao exportar CSV.'); return; }
@@ -563,11 +768,11 @@
     }
 
     async function loadAnomalies() {
-      const data = await apiFetch('/commercial/customers?only_anomalies=true&limit=200');
+      const data = await apiFetch('/commercial/customers?' + buildAnomalyParams().toString());
       const items = data.clientes || [];
       const tbody = document.getElementById('anomBody');
       if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma conta excluída por anomalia.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma conta excluída encontrada com esses filtros.</td></tr>';
         return;
       }
       tbody.innerHTML = items.map(u => `
@@ -584,7 +789,12 @@
     }
 
     async function downloadMissingPhoneTemplate() {
-      const res = await fetch('/commercial/customers/missing-phone/export.csv?limit=3000', { headers: getHeaders() });
+      const params = new URLSearchParams({ limit: '3000' });
+      const posto = document.getElementById('gPosto').value;
+      const refDate = document.getElementById('gRefDate').value;
+      if (posto) params.set('id_posto', posto);
+      if (refDate) params.set('reference_date', refDate);
+      const res = await fetch('/commercial/customers/missing-phone/export.csv?' + params.toString(), { headers: getHeaders() });
       if (!res.ok) { showError('Falha ao baixar modelo dos clientes sem telefone.'); return; }
       const blob = await res.blob();
       const objUrl = URL.createObjectURL(blob);
@@ -634,7 +844,8 @@
     }
 
     async function loadAll() {
-      await Promise.all([loadDashboard(), loadCampaigns(), loadCustomers(), loadAnomalies()]);
+      await loadDashboard();
+      await Promise.all([loadCampaigns(), loadCustomers(), loadAnomalies()]);
     }
 
     loadAll();

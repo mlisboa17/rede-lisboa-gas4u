@@ -684,3 +684,189 @@ def test_plugin_mount_gas4u_preserva_rota_raiz_do_webposto_api(tmp_path: Path) -
     assert client.get("/audit/dashboard").status_code == 200
     assert client.get("/commercial/dashboard").status_code == 200
     assert client.get("/briefing/latest").status_code == 200
+
+
+def test_filtros_completos_em_auditoria_comercial_e_briefing(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+    from intelligence.plugin import mount_gas4u
+
+    db_path = tmp_path / "filters.db"
+    store = IntelligenceStore(db_path)
+
+    # Cenario multi-posto e multi-data:
+    # - Posto 425 em 2026-12-10: rajada com 2 combustiveis em 1 min (gera RAJADA_FECHAMENTO_TURNO + INTERVALO_CURTO)
+    #   e frentista F_ALTA com 3 ops repetidas no mesmo CPF
+    # - Posto 424 em 2026-12-15: cliente VIP real recorrente (com telefone) + cliente inativo sem telefone
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "ANOM_425", "nome": "Conta Rajada 425", "telefone": "+5581988880001"},
+            {"id_tx_pessoa": "VIP_424", "nome": "Maria VIP", "telefone": "+5581999991111"},
+            {"id_tx_pessoa": "SEM_TEL_424", "nome": "Carlos SemTel", "telefone": None},
+        ]
+    )
+    ops = [
+        # Rajada fechamento de turno no Posto 425 em 2026-12-10
+        _make_op(
+            1,
+            posto=425,
+            posto_nome="Posto Enseada do Norte",
+            pessoa="ANOM_425",
+            cliente_nome="Conta Rajada 425",
+            data_hora="2026-12-10 06:55:00",
+            id_produto=1,
+            produto="GASOLINA COMUM",
+            total=100.0,
+            desconto=20.0,
+            cpf_frentista="11122233344",
+            nome_frentista="Joao Frentista",
+        ),
+        _make_op(
+            2,
+            posto=425,
+            posto_nome="Posto Enseada do Norte",
+            pessoa="ANOM_425",
+            cliente_nome="Conta Rajada 425",
+            data_hora="2026-12-10 06:56:00",
+            id_produto=9,
+            produto="ETANOL COMUM",
+            total=120.0,
+            desconto=25.0,
+            cpf_frentista="11122233344",
+            nome_frentista="Joao Frentista",
+        ),
+        _make_op(
+            3,
+            posto=425,
+            posto_nome="Posto Enseada do Norte",
+            pessoa="ANOM_425",
+            cliente_nome="Conta Rajada 425",
+            data_hora="2026-12-10 06:57:00",
+            id_produto=5,
+            produto="DIESEL S10 COMUM",
+            total=150.0,
+            desconto=30.0,
+            cpf_frentista="11122233344",
+            nome_frentista="Joao Frentista",
+        ),
+        # VIP recorrente no Posto 424 (3 dias distintos em semanas diferentes, ultimo ha 35 dias de 2026-12-15)
+        _make_op(
+            10,
+            posto=424,
+            posto_nome="Posto Casa Caiada",
+            pessoa="VIP_424",
+            cliente_nome="Maria VIP",
+            data_hora="2026-10-01 09:00:00",
+            total=400.0,
+            cpf_frentista="55566677788",
+            nome_frentista="Pedro Caixa",
+        ),
+        _make_op(
+            11,
+            posto=424,
+            posto_nome="Posto Casa Caiada",
+            pessoa="VIP_424",
+            cliente_nome="Maria VIP",
+            data_hora="2026-10-20 09:00:00",
+            total=450.0,
+            cpf_frentista="55566677788",
+            nome_frentista="Pedro Caixa",
+        ),
+        _make_op(
+            12,
+            posto=424,
+            posto_nome="Posto Casa Caiada",
+            pessoa="VIP_424",
+            cliente_nome="Maria VIP",
+            data_hora="2026-11-10 09:00:00",
+            total=500.0,
+            cpf_frentista="55566677788",
+            nome_frentista="Pedro Caixa",
+        ),
+        # Cliente sem telefone no Posto 424 em 2026-12-15 (ativo)
+        _make_op(
+            13,
+            posto=424,
+            posto_nome="Posto Casa Caiada",
+            pessoa="SEM_TEL_424",
+            cliente_nome="Carlos SemTel",
+            data_hora="2026-12-15 11:00:00",
+            total=150.0,
+            cpf_frentista="55566677788",
+            nome_frentista="Pedro Caixa",
+        ),
+    ]
+    store.upsert_operations(ops)
+
+    AuditEngine(store).run(lookback_days=120)
+    CommercialEngine(store).run(reference_date=date(2026, 12, 15))
+
+    app = FastAPI()
+    mount_gas4u(app, db_path=db_path)
+    client = TestClient(app)
+
+    # 1) Filtros Auditoria: dashboard por data e posto + postos_disponiveis completos
+    r_dash_425 = client.get("/audit/dashboard", params={"id_posto": 425, "data_inicio": "2026-12-01", "data_fim": "2026-12-12"})
+    assert r_dash_425.status_code == 200
+    d425 = r_dash_425.json()
+    assert d425["total_abastecimentos_analisados"] == 3
+    assert d425["resumo_financeiro"]["total_desconto_rs"] == 75.0
+    assert {p["id_posto"] for p in d425["postos_disponiveis"]} == {424, 425}
+
+    r_dash_424 = client.get("/audit/dashboard", params={"id_posto": 424})
+    assert r_dash_424.json()["alertas_pendentes"] == 0
+
+    # 2) Filtros Auditoria: alertas por data e busca textual
+    r_al_search = client.get("/audit/alerts", params={"data_inicio": "2026-12-10", "data_fim": "2026-12-10", "search": "ANOM_425"})
+    assert r_al_search.status_code == 200
+    assert r_al_search.json()["total"] >= 1
+    r_al_miss = client.get("/audit/alerts", params={"data_inicio": "2026-12-14", "data_fim": "2026-12-15"})
+    assert r_al_miss.json()["total"] == 0
+
+    # 3) Filtros Auditoria: ranking de frentistas por posto, prioridade e busca
+    r_rank_joao = client.get("/audit/ranking/attendants", params={"id_posto": 425, "search": "Joao"})
+    assert r_rank_joao.status_code == 200
+    assert r_rank_joao.json()["total"] == 1
+    assert r_rank_joao.json()["ranking"][0]["nome_frentista"] == "Joao Frentista"
+
+    r_rank_pedro = client.get("/audit/ranking/attendants", params={"id_posto": 424, "priority": "baixa"})
+    assert r_rank_pedro.status_code == 200
+    assert r_rank_pedro.json()["total"] == 1
+    assert r_rank_pedro.json()["ranking"][0]["nome_frentista"] == "Pedro Caixa"
+
+    # 4) Filtros Comercial: dashboard por posto + catalogo completo
+    r_cdash_424 = client.get("/commercial/dashboard", params={"id_posto": 424, "reference_date": "2026-12-15"})
+    assert r_cdash_424.status_code == 200
+    cd424 = r_cdash_424.json()
+    assert cd424["total_clientes"] == 2
+    assert cd424["contas_excluidas_anomalia"] == 0
+    assert {p["id_posto"] for p in cd424["postos_disponiveis"]} == {424, 425}
+
+    # 5) Filtros Comercial: clientes por telefone, dias sem ir, busca e anomalias por posto
+    r_no_phone = client.get("/commercial/customers", params={"id_posto": 424, "has_phone": "false", "reference_date": "2026-12-15"})
+    assert r_no_phone.status_code == 200
+    assert [c["id_tx_pessoa"] for c in r_no_phone.json()["clientes"]] == ["SEM_TEL_424"]
+
+    r_days = client.get("/commercial/customers", params={"min_days": 20, "max_days": 50, "search": "Maria", "reference_date": "2026-12-15"})
+    assert r_days.status_code == 200
+    assert [c["id_tx_pessoa"] for c in r_days.json()["clientes"]] == ["VIP_424"]
+
+    r_anom_425 = client.get("/commercial/customers", params={"only_anomalies": "true", "id_posto": 425, "min_spend": 300, "search": "ANOM_425"})
+    assert r_anom_425.status_code == 200
+    assert [c["id_tx_pessoa"] for c in r_anom_425.json()["clientes"]] == ["ANOM_425"]
+
+    # 6) Filtros Comercial: campanhas por posto, receita minima e busca
+    r_camp_ok = client.get("/commercial/campaigns", params={"id_posto": 424, "min_receita": 500, "search": "Maria"})
+    assert r_camp_ok.status_code == 200
+    assert r_camp_ok.json()["total"] == 1
+    r_camp_empty = client.get("/commercial/campaigns", params={"id_posto": 425})
+    assert r_camp_empty.json()["total"] == 0
+
+    # 7) Filtro Briefing Matinal por posto
+    r_brief_425 = client.get("/briefing/latest", params={"target_date": "2026-12-10", "id_posto": 425})
+    assert r_brief_425.status_code == 200
+    b_payload = r_brief_425.json()
+    assert b_payload["briefing"]["operacao_rede"]["total_postos_esperados"] == 1
+    assert b_payload["briefing"]["operacao_rede"]["ops_totais_no_dia"] == 3
+    assert b_payload["briefing"]["auditoria"]["alertas_no_dia"] >= 1
+    assert "POSTO 425" in b_payload["whatsapp_text"]
+
