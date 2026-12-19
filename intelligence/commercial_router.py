@@ -61,6 +61,15 @@ class CampaignStatusRequest(BaseModel):
     sent_at: Optional[str] = Field(default=None, description="Data/hora ISO do envio, se aplicavel.")
 
 
+class CampaignMessageUpdateRequest(BaseModel):
+    message_text: str = Field(..., min_length=5, max_length=2000, description="Novo texto da mensagem WhatsApp.")
+
+
+class BulkCampaignStatusRequest(BaseModel):
+    campaign_ids: list[int] = Field(..., min_length=1, max_length=500)
+    status: Literal["pendente_aprovacao", "aprovada", "enviada", "cancelada"]
+
+
 class PrivacyOptOutRequest(BaseModel):
     opt_out: bool = Field(..., description="True para registrar oposicao a campanhas de marketing (LGPD).")
     reason: Optional[str] = Field(default=None, description="Motivo ou canal da solicitacao (ex.: 'Respondeu SAIR').")
@@ -416,6 +425,35 @@ def update_campaign_status(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return {"status": "ok", "campaign_id": updated["id"], "novo_status": updated["status"]}
+
+
+@commercial_router.patch("/campaigns/{campaign_id}/message")
+def update_campaign_message(
+    campaign_id: int,
+    payload: CampaignMessageUpdateRequest,
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> dict[str, Any]:
+    """Edita o texto de uma mensagem WhatsApp antes da aprovacao/envio."""
+    try:
+        updated = store.update_campaign_message(campaign_id, payload.message_text)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"status": "ok", "campaign_id": updated["id"], "message_text": updated["message_text"]}
+
+
+@commercial_router.post("/campaigns/bulk-status")
+def bulk_update_campaigns(
+    payload: BulkCampaignStatusRequest,
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> dict[str, Any]:
+    """Aprova, marca como enviada ou cancela varias campanhas selecionadas de uma vez."""
+    try:
+        count = store.bulk_update_campaign_status(payload.campaign_ids, payload.status)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"status": "ok", "atualizadas": count, "novo_status": payload.status}
 
 
 @commercial_router.post("/privacy/{id_tx_pessoa}/opt-out")

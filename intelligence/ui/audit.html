@@ -41,7 +41,38 @@
     }
     .brand h1 { font-size: 18px; font-weight: 700; }
     .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .nav-pill {
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      text-decoration: none; color: var(--muted); border: 1px solid transparent;
+      transition: all 0.15s;
+    }
+    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .nav-pill.active { color: #fed7aa; background: rgba(249, 115, 22, 0.18); border-color: rgba(249, 115, 22, 0.45); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .toast-stack {
+      position: fixed; right: 20px; bottom: 20px; z-index: 90;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .toast {
+      background: #132035; border: 1px solid #334b70; color: var(--text);
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); pointer-events: auto;
+      animation: toastIn 0.2s ease-out;
+    }
+    .toast.ok { border-color: rgba(34, 197, 94, 0.6); color: #bbf7d0; }
+    .toast.warn { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
+    .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .link-btn {
+      background: none; border: none; color: #93c5fd; padding: 0; font: inherit;
+      font-weight: 700; cursor: pointer; text-align: left; text-decoration: underline dotted;
+    }
+    .link-btn:hover { background: none; color: #bfdbfe; }
+    .tab-count {
+      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; background: rgba(148, 163, 184, 0.16); color: var(--text);
+    }
     button, .btn {
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
@@ -225,11 +256,16 @@
         <small>Rede Lisboa • Módulo isolado (sem acesso a campanhas comerciais)</small>
       </div>
     </div>
+    <nav class="nav-pills" aria-label="Navegação entre painéis">
+      <a class="nav-pill" href="/">🏠 Portal</a>
+      <a class="nav-pill active" href="/audit/ui">🛡️ Auditoria</a>
+      <a class="nav-pill" href="/commercial/ui">📈 Comercial</a>
+      <a class="nav-pill" href="/briefing/ui">📋 Briefing</a>
+    </nav>
     <div class="actions">
-      <a class="btn" href="/">← Portal</a>
       <button onclick="openUploadTab()">🔌 Frentistas (WebPosto API / CSV)</button>
-      <button onclick="promptKey()">🔑 Chave API</button>
-      <button onclick="exportCsv()">📥 Exportar CSV (Excel)</button>
+      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button onclick="exportCsv()">📥 Exportar CSV</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
     </div>
   </header>
@@ -290,9 +326,9 @@
 
     <section class="panel">
       <div class="tabs">
-        <button class="tab active" id="tabAlertsBtn" onclick="switchTab('alerts')">Ocorrências de Auditoria</button>
-        <button class="tab" id="tabFinanceBtn" onclick="switchTab('finance')">💰 Impacto Financeiro (Posto × Mês)</button>
-        <button class="tab" id="tabRankingBtn" onclick="switchTab('ranking')">👷 Ranking de Frentistas & Upload CSV</button>
+        <button class="tab active" id="tabAlertsBtn" onclick="switchTab('alerts')">Ocorrências de Auditoria<span class="tab-count" id="cntAlerts">0</span></button>
+        <button class="tab" id="tabFinanceBtn" onclick="switchTab('finance')">💰 Impacto Financeiro (Posto × Mês)<span class="tab-count" id="cntFinance">0</span></button>
+        <button class="tab" id="tabRankingBtn" onclick="switchTab('ranking')">👷 Ranking de Frentistas & Sync WebPosto<span class="tab-count" id="cntRanking">0</span></button>
       </div>
 
       <div id="tabAlerts">
@@ -464,20 +500,26 @@
 
   <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
     <div class="modal">
-      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap;">
         <div>
           <h3 id="mTitle">Ocorrência #</h3>
           <small id="mSub" style="color:var(--muted);"></small>
         </div>
-        <button onclick="closeModal()">✕ Fechar</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button id="mPrevBtn" onclick="stepModal(-1)" title="Atalho: seta ←">← Anterior</button>
+          <span id="mCounter" style="font-size:12px; color:var(--muted); padding:0 4px;"></span>
+          <button id="mNextBtn" onclick="stepModal(1)" title="Atalho: seta →">Próxima →</button>
+          <button class="btn-warn" onclick="copyDossier()">📋 Copiar Dossiê (WhatsApp)</button>
+          <button onclick="closeModal()" title="Atalho: ESC">✕ Fechar</button>
+        </div>
       </div>
-      <p id="mSummary" style="margin-top:12px; font-size:14px; line-height:1.5;"></p>
+      <p id="mSummary" style="margin-top:12px; font-size:14px; line-height:1.55; background:rgba(249,115,22,0.08); border-left:3px solid var(--accent); padding:10px 12px; border-radius:6px;"></p>
       <div class="evidence-box" id="mEvidence"></div>
 
       <h4 style="font-size:13px; color:var(--muted); text-transform:uppercase; margin-top:14px;">Workflow de Auditoria</h4>
       <div class="workflow-grid">
         <input type="text" id="mActor" placeholder="Auditor (ex.: Marcio)" />
-        <input type="text" id="mNote" placeholder="Parecer / justificativa (ex.: Conferido no WebPosto / Frota X)" />
+        <input type="text" id="mNote" placeholder="Parecer / justificativa (ex.: Conferido no WebPosto / CFTV / Frota X)" />
       </div>
       <div class="workflow-btns">
         <button class="btn-warn" onclick="resolveCurrent('em_analise')">🔎 Em Análise</button>
@@ -488,12 +530,76 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
+    <div class="modal" style="max-width:460px;">
+      <h3>🔑 Chave de Acesso da Auditoria</h3>
+      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Audit-Key</code> (deixe em branco se o servidor local estiver sem chave).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <div class="workflow-btns" style="justify-content:flex-end; margin-top:16px;">
+        <button onclick="closeKeyModal()">Cancelar</button>
+        <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
   <script>
     const KEY_STORAGE = 'rede_lisboa_audit_key';
+    const RULE_LABELS = {
+      RAJADA_FECHAMENTO_TURNO: '🚨 Rajada Fechamento de Turno',
+      INTERVALO_CURTO: '⚡ Intervalo Curto (< 5 min)',
+      CPF_REPETIDO_DIA: '🔁 Repetição no Mesmo Dia',
+      CPF_REPETIDO_FRENTISTA_DIA: '👷 Repetição c/ Mesmo Frentista',
+      CONCENTRACAO_FRENTISTA: '🎯 Concentração por Frentista',
+      EXCLUSIVIDADE_CPF_FRENTISTA: '🔗 Exclusividade Cliente × Frentista',
+      VIAGEM_IMPOSSIVEL: '🚗 Viagem Impossível (2 Postos)',
+      VOLUME_ATIPICO: '⛽ Volume Atípico',
+      HORARIO_ATIPICO: '🌙 Horário na Madrugada',
+      DESCONTO_FORA_PADRAO: '💸 Desconto Fora do Padrão',
+      ESTORNO_CANCELAMENTO: '↩️ Estorno / Cancelamento',
+      MANUAL_ATIPICO: '✍️ Lançamento Manual Atípico',
+      FRAUDE_NATIVA_GAS4YOU: '🚩 Alerta Nativo GAS4YOU'
+    };
+    const STATUS_LABELS = {
+      aberta: 'Aberta',
+      em_analise: 'Em análise',
+      justificada_frota: 'Justificada (Frota)',
+      justificada_outro: 'Justificada',
+      confirmada: 'Confirmada'
+    };
+    function ruleLabel(code) { return RULE_LABELS[code] || code; }
+    function statusLabel(st) { return STATUS_LABELS[st] || st; }
+
+    function showToast(msg, type = 'ok') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const div = document.createElement('div');
+      div.className = `toast ${type}`;
+      div.textContent = msg;
+      stack.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.25s'; setTimeout(() => div.remove(), 260); }, 3200);
+    }
+
+    function openKeyModal() {
+      document.getElementById('apiKeyInput').value = sessionStorage.getItem(KEY_STORAGE) || '';
+      document.getElementById('keyModalBackdrop').classList.add('open');
+      setTimeout(() => document.getElementById('apiKeyInput').focus(), 40);
+    }
+    function closeKeyModal() { document.getElementById('keyModalBackdrop').classList.remove('open'); }
+    function saveKeyModal() {
+      sessionStorage.setItem(KEY_STORAGE, document.getElementById('apiKeyInput').value.trim());
+      closeKeyModal();
+      showToast('🔑 Chave API atualizada!');
+      loadAll();
+    }
+
     let currentAlerts = [];
+    let currentTabName = 'alerts';
     let financeRows = [];
     let lastFilteredFinanceRows = [];
     let selectedAlert = null;
+    let selectedAlertIdx = -1;
     let maxOpDate = null;
     let alertDebounceTimer = null;
     let rankingDebounceTimer = null;
@@ -625,6 +731,7 @@
     function fmtBRL(n) { return 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
     function switchTab(tab) {
+      currentTabName = tab;
       document.getElementById('tabAlerts').style.display = tab === 'alerts' ? 'block' : 'none';
       document.getElementById('tabFinance').style.display = tab === 'finance' ? 'block' : 'none';
       document.getElementById('tabRanking').style.display = tab === 'ranking' ? 'block' : 'none';
@@ -752,10 +859,18 @@
       const activeRule = document.getElementById('fRule').value;
       const rules = Object.entries(d.por_regra || {});
       document.getElementById('ruleChips').innerHTML = rules.map(([code, count]) => `
-        <div class="chip ${activeRule === code ? 'active' : ''}" onclick="selectRule('${code}')">
-          <span>${code}</span><strong>${fmtNum(count)}</strong>
+        <div class="chip ${activeRule === code ? 'active' : ''}" data-code="${code}" onclick="selectRule('${code}')" title="${code}">
+          <span>${ruleLabel(code)}</span><strong>${fmtNum(count)}</strong>
         </div>
       `).join('') || '<div class="empty">Sem alertas por regra no período.</div>';
+    }
+
+    function filterByAttendant(nome) {
+      document.getElementById('fSearch').value = nome;
+      document.getElementById('fStatus').value = '';
+      switchTab('alerts');
+      loadAlerts();
+      showToast(`🔎 Filtrando ocorrências do frentista ${nome}`);
     }
 
     async function loadRanking() {
@@ -774,23 +889,24 @@
 
       const data = await apiFetch('/audit/ranking/attendants?' + params.toString());
       const rank = data.ranking || [];
+      document.getElementById('cntRanking').textContent = fmtNum(rank.length);
       const rDiv = document.getElementById('rankingContent');
       if (!rank.length) {
         const hasFilter = Boolean(posto || prio || search || gIni || gFim);
         rDiv.innerHTML = hasFilter
           ? '<div class="empty">Nenhum frentista encontrado com os filtros aplicados.</div>'
           : `<div class="empty">
-              <p style="margin-bottom:8px;"><strong>Ranking de frentistas aguardando CSV do WebPosto.</strong></p>
-              <p style="font-size:13px;">Arraste acima o relatório CSV de abastecimentos exportado do WebPosto para cruzar os frentistas automaticamente e acender o ranking aqui.</p>
+              <p style="margin-bottom:8px;"><strong>Ranking de frentistas aguardando sincronização WebPosto.</strong></p>
+              <p style="font-size:13px;">Clique em <strong>🔄 Puxar Frentistas da API WebPosto</strong> ou arraste um CSV acima para acender o ranking.</p>
             </div>`;
         return;
       }
       rDiv.innerHTML = `
         <div class="table-wrap"><table>
-          <thead><tr><th>Frentista</th><th>CPF</th><th>Posto Principal</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
+          <thead><tr><th>Frentista (clique para ver alertas)</th><th>CPF</th><th>Posto Principal</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
           <tbody>${rank.map(r => `
             <tr>
-              <td>${r.nome_frentista}</td>
+              <td><button class="link-btn" onclick="filterByAttendant('${String(r.nome_frentista || '').replace(/'/g, "\\'")}')">${r.nome_frentista}</button></td>
               <td><code>${r.frentista_mascarado}</code></td>
               <td><strong>${r.id_posto_principal || '—'}</strong> ${r.posto_nome || ''}</td>
               <td>${fmtNum(r.abastecimentos)}</td>
@@ -830,6 +946,7 @@
         return b.total_desconto_rs - a.total_desconto_rs;
       });
       lastFilteredFinanceRows = rows;
+      document.getElementById('cntFinance').textContent = fmtNum(rows.length);
       const tbody = document.getElementById('financeBody');
       if (!rows.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="empty">Sem impacto financeiro para o filtro selecionado.</td></tr>';
@@ -964,6 +1081,7 @@
     async function loadAlerts() {
       const data = await apiFetch('/audit/alerts?' + buildFilterParams().toString());
       currentAlerts = data.alertas || [];
+      document.getElementById('cntAlerts').textContent = fmtNum(currentAlerts.length);
       const tbody = document.getElementById('alertsBody');
       if (!currentAlerts.length) {
         tbody.innerHTML = '<tr><td colspan="11" class="empty">Nenhuma ocorrência encontrada com esses filtros.</td></tr>';
@@ -972,16 +1090,16 @@
       tbody.innerHTML = currentAlerts.map((a, idx) => `
         <tr>
           <td>#${a.id}</td>
-          <td>${a.data_referencia}</td>
+          <td style="white-space:nowrap;">${a.data_referencia}</td>
           <td><strong>${a.id_posto || '—'}</strong> ${a.posto_nome || ''}</td>
-          <td><code>${a.rule_code}</code></td>
+          <td title="${a.rule_code}"><span style="font-size:12px; font-weight:600;">${ruleLabel(a.rule_code)}</span></td>
           <td><span class="badge sev-${a.severity}">${a.severity}</span></td>
           <td><strong>${a.risk_score}</strong></td>
           <td>${a.cliente_nome ? `<strong>${a.cliente_nome}</strong><br><small style="color:var(--muted);">ID ${a.id_tx_pessoa || '—'}</small>` : `<code>${a.id_tx_pessoa || '—'}</code>`}</td>
           <td>${a.nome_frentista ? `<strong>${a.nome_frentista}</strong>${a.cpf_frentista_mascarado ? `<br><small style="color:var(--muted);">${a.cpf_frentista_mascarado}</small>` : ''}` : '<span style="color:var(--muted); font-size:12px;">—</span>'}</td>
           <td style="max-width:300px;">${a.summary}</td>
-          <td><span class="badge st-${a.status}">${a.status}</span></td>
-          <td><button onclick="openModal(${idx})">Inspecionar</button></td>
+          <td><span class="badge st-${a.status}">${statusLabel(a.status)}</span></td>
+          <td><button onclick="openModal(${idx})">🔎 Inspecionar</button></td>
         </tr>
       `).join('');
     }
@@ -1006,7 +1124,7 @@
       switchTab('alerts');
       loadAlerts();
       document.querySelectorAll('#ruleChips .chip').forEach(c => {
-        c.classList.toggle('active', c.querySelector('span')?.textContent === code);
+        c.classList.toggle('active', c.dataset.code === code);
       });
     }
     function clearRuleFilter() {
@@ -1015,10 +1133,56 @@
       loadAlerts();
     }
 
+    function stepModal(delta) {
+      const next = selectedAlertIdx + delta;
+      if (next >= 0 && next < currentAlerts.length) openModal(next);
+    }
+
+    async function copyDossier() {
+      if (!selectedAlert) return;
+      const a = selectedAlert;
+      const ev = a.evidence || {};
+      const lines = [
+        `🛡️ *OCORRÊNCIA DE AUDITORIA #${a.id}* — ${ruleLabel(a.rule_code)}`,
+        `⛽ *Posto:* ${a.id_posto || '—'} — ${a.posto_nome || ''}`,
+        `📅 *Data:* ${a.data_referencia} | *Prioridade:* ${String(a.severity || '').toUpperCase()} (Score ${a.risk_score})`,
+      ];
+      if (a.cliente_nome || a.id_tx_pessoa) {
+        lines.push(`👤 *Cliente:* ${a.cliente_nome || '—'} (ID ${a.id_tx_pessoa || '—'})`);
+      }
+      if (a.nome_frentista) {
+        lines.push(`👷 *Frentista:* ${a.nome_frentista} (${a.cpf_frentista_mascarado || ''})`);
+      }
+      lines.push('', `📝 *Resumo:* ${a.summary}`);
+      if (Array.isArray(ev.top3_clientes) && ev.top3_clientes.length) {
+        lines.push('', '*Top 3 Clientes Concentrados:*');
+        ev.top3_clientes.forEach((tc, i) => {
+          lines.push(`${i + 1}. ${tc.cliente_nome || 'ID ' + tc.id_tx_pessoa} (ID ${tc.id_tx_pessoa}) — ${tc.qtd} abastecimentos`);
+        });
+      }
+      const ops = ev.operacoes || (ev.operacao_1 ? [ev.operacao_1, ev.operacao_2] : (ev.operacao ? [ev.operacao] : []));
+      if (ops.length) {
+        lines.push('', '*Operações para conferência (WebPosto / CFTV):*');
+        ops.forEach(o => {
+          const dh = String(o.data_hora || '');
+          const dt = o.data || dh.slice(0, 10);
+          const hr = o.hora || dh.slice(11, 19);
+          const fr = o.nome_frentista ? ` | Frentista: ${o.nome_frentista}` : '';
+          lines.push(`• #${o.id_operacao} | ${dt} às ${hr} | Posto ${o.id_posto} (${o.posto_nome || ''}) | ${o.cliente_nome || 'ID ' + (o.id_tx_pessoa || '')}${fr} | ${o.produto || ''} ${Number(o.litros || 0).toFixed(2)}L | ${fmtBRL(o.total || 0)} (Desc. ${fmtBRL(o.desconto || 0)})`);
+        });
+      }
+      await navigator.clipboard.writeText(lines.join('\n'));
+      showToast('📋 Dossiê copiado pronto para colar no WhatsApp do gerente!');
+    }
+
     function openModal(idx) {
+      selectedAlertIdx = idx;
       selectedAlert = currentAlerts[idx];
       if (!selectedAlert) return;
-      document.getElementById('mTitle').textContent = `Ocorrência #${selectedAlert.id} — ${selectedAlert.rule_code}`;
+      document.getElementById('mCounter').textContent = `${idx + 1} de ${currentAlerts.length}`;
+      document.getElementById('mPrevBtn').disabled = idx <= 0;
+      document.getElementById('mNextBtn').disabled = idx >= currentAlerts.length - 1;
+      document.getElementById('mTitle').textContent = `Ocorrência #${selectedAlert.id} — ${ruleLabel(selectedAlert.rule_code)}`;
       const clienteMeta = selectedAlert.cliente_nome
         ? `Cliente: ${selectedAlert.cliente_nome} (ID ${selectedAlert.id_tx_pessoa || '—'})`
         : `Conta ID: ${selectedAlert.id_tx_pessoa || '—'}`;
@@ -1108,10 +1272,11 @@
 
     async function resolveCurrent(newStatus) {
       if (!selectedAlert) return;
+      const alertId = selectedAlert.id;
       const actor = document.getElementById('mActor').value.trim() || 'Auditor';
       const note = document.getElementById('mNote').value.trim() || null;
       localStorage.setItem('audit_actor', actor);
-      await apiFetch(`/audit/alerts/${selectedAlert.id}/resolve`, {
+      await apiFetch(`/audit/alerts/${alertId}/resolve`, {
         method: 'POST',
         body: JSON.stringify({
           status: newStatus,
@@ -1121,8 +1286,29 @@
         })
       });
       closeModal();
+      showToast(`✅ Ocorrência #${alertId} marcada como "${statusLabel(newStatus)}"!`);
       await loadAll();
     }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (document.getElementById('modalBackdrop').classList.contains('open')) closeModal();
+        if (document.getElementById('keyModalBackdrop').classList.contains('open')) closeKeyModal();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (document.getElementById('modalBackdrop').classList.contains('open')) {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepModal(-1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); stepModal(1); }
+        return;
+      }
+      if (e.key === '/') {
+        e.preventDefault();
+        const map = { alerts: 'fSearch', finance: 'finSearch', ranking: 'rSearch' };
+        document.getElementById(map[currentTabName] || 'fSearch')?.focus();
+      }
+    });
 
     async function exportCsv() {
       const params = buildFilterParams();

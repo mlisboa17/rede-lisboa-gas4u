@@ -629,6 +629,54 @@ class IntelligenceStore:
             updated = conn.execute("SELECT * FROM commercial_campaigns WHERE id = ?", (campaign_id,)).fetchone()
             return dict(updated)
 
+    def update_campaign_message(self, campaign_id: int, message_text: str) -> dict[str, Any]:
+        clean_msg = (message_text or "").strip()
+        if not clean_msg:
+            raise ValueError("Texto da mensagem nao pode ficar vazio.")
+        with self.connect() as conn:
+            row = conn.execute("SELECT id FROM commercial_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"Campanha {campaign_id} nao encontrada.")
+            conn.execute(
+                "UPDATE commercial_campaigns SET message_text = ? WHERE id = ?",
+                (clean_msg, campaign_id),
+            )
+            updated = conn.execute("SELECT * FROM commercial_campaigns WHERE id = ?", (campaign_id,)).fetchone()
+            return dict(updated)
+
+    def bulk_update_campaign_status(self, campaign_ids: list[int], new_status: str) -> int:
+        valid = {
+            "pendente_aprovacao",
+            "aprovada",
+            "enviada",
+            "convertida",
+            "cancelada",
+            "bloqueada_lgpd",
+            "bloqueada_auditoria",
+        }
+        if new_status not in valid:
+            raise ValueError(f"Status de campanha invalido: {new_status}")
+        if not campaign_ids:
+            return 0
+        now = utc_now_iso()
+        updated_total = 0
+        with self.connect() as conn:
+            for i in range(0, len(campaign_ids), 500):
+                chunk = [int(x) for x in campaign_ids[i : i + 500]]
+                placeholders = ",".join("?" for _ in chunk)
+                if new_status == "enviada":
+                    cur = conn.execute(
+                        f"UPDATE commercial_campaigns SET status = ?, sent_at = COALESCE(sent_at, ?) WHERE id IN ({placeholders})",
+                        [new_status, now, *chunk],
+                    )
+                else:
+                    cur = conn.execute(
+                        f"UPDATE commercial_campaigns SET status = ? WHERE id IN ({placeholders})",
+                        [new_status, *chunk],
+                    )
+                updated_total += cur.rowcount
+        return updated_total
+
     def record_pipeline_run(self, run_type: str, status: str, summary: dict[str, Any], started_at: str) -> int:
         with self.connect() as conn:
             cur = conn.execute(

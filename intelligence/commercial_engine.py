@@ -76,6 +76,20 @@ def _first_name(full_name: str) -> str:
     return first.capitalize()
 
 
+def _clean_station_name(raw_name: str) -> str:
+    """Remove notas tecnicas e sufixos de cidade para uso bonito em mensagens ao cliente."""
+    name = (raw_name or "").strip()
+    if not name:
+        return "nosso posto"
+    # Remove parenteses de observacoes tecnicas (ex.: "(antigo Posto Real Recife; ...)")
+    if "(" in name:
+        name = name.split("(", 1)[0].strip()
+    # Remove sufixo de cidade/UF apos " - " (ex.: " - Olinda/PE", " - Abreu e Lima/ PE")
+    if " - " in name:
+        name = name.split(" - ", 1)[0].strip()
+    return name or "nosso posto"
+
+
 class CommercialEngine:
     """Analisa comportamento de clientes e gera fila de campanhas com governanca LGPD."""
 
@@ -384,14 +398,18 @@ class CommercialEngine:
 
     def _choose_campaign(self, prof: CustomerProfile, ref_date: date) -> Optional[tuple[str, str]]:
         """Escolhe a campanha de maior impacto para o cliente (no maximo 1 por ciclo)."""
-        opt_out_footer = "\n\nCaso nao deseje receber nossas ofertas, responda SAIR."
+        opt_out_footer = "\n\n_Caso não deseje mais receber nossas novidades, responda SAIR._"
+        posto = _clean_station_name(prof.posto_principal_nome)
+        nome = prof.primeiro_nome
 
         # Aniversariante do dia (quando data_nascimento estiver disponivel)
         if prof.data_nascimento and len(prof.data_nascimento) >= 10:
             if prof.data_nascimento[5:10] == ref_date.strftime("%m-%d"):
                 msg = (
-                    f"Parabens, {prof.primeiro_nome}! Desejamos um excelente aniversario! "
-                    f"Preparamos uma condicao especial no {prof.posto_principal_nome} para comemorar com voce."
+                    f"🎂 Parabéns, *{nome}*! Feliz aniversário! 🎉\n\n"
+                    f"A equipe da *Rede Lisboa* deseja um ano incrível para você. "
+                    f"Preparamos uma condição especial pelo app no *{posto}* para comemorar o seu dia!\n\n"
+                    f"Passe por aqui e aproveite. ⛽✨"
                     + opt_out_footer
                 )
                 return ("ANIVERSARIO", msg)
@@ -399,9 +417,10 @@ class CommercialEngine:
         # 1) VIP em risco (prioridade maxima de receita)
         if prof.is_vip and (prof.dias_sem_abastecer >= 25 or prof.ciclo_ultrapassado):
             msg = (
-                f"Ola, {prof.primeiro_nome}! Notamos que faz {prof.dias_sem_abastecer} dias desde seu "
-                f"ultimo abastecimento no {prof.posto_principal_nome}. Como cliente especial da Rede Lisboa, "
-                f"liberamos uma condicao diferenciada para o seu proximo abastecimento pelo app!"
+                f"Olá, *{nome}*! 👋 Tudo bem?\n\n"
+                f"Notamos que já faz *{prof.dias_sem_abastecer} dias* desde o seu último abastecimento no *{posto}*. "
+                f"Como você é um *Cliente VIP da Rede Lisboa*, reservamos uma condição exclusiva no app esperando pelo seu retorno! ⭐⛽\n\n"
+                f"Venha aproveitar na sua próxima parada com a gente."
                 + opt_out_footer
             )
             return ("VIP_EM_RISCO", msg)
@@ -409,8 +428,10 @@ class CommercialEngine:
         # 2) Ultrapassou o proprio ciclo habitual antes dos 30 dias
         if prof.ciclo_ultrapassado and prof.dias_sem_abastecer < 30:
             msg = (
-                f"Ola, {prof.primeiro_nome}! Sentimos sua falta no {prof.posto_principal_nome}! "
-                f"Temos um desconto especial esperando por voce no seu proximo abastecimento."
+                f"Olá, *{nome}*! 👋\n\n"
+                f"Sentimos sua falta no *{posto}*! Como você costuma abastecer conosco com frequência, "
+                f"preparamos um *desconto especial pelo app* para a sua próxima parada. ⛽✨\n\n"
+                f"Esperamos você por aqui!"
                 + opt_out_footer
             )
             return ("CICLO_ULTRAPASSADO", msg)
@@ -418,8 +439,10 @@ class CommercialEngine:
         # 3) Inativo 30 a 44 dias
         if prof.segmento == "inativo":
             msg = (
-                f"Ola, {prof.primeiro_nome}! Sentimos sua falta por aqui! "
-                f"Preparamos uma condicao especial no {prof.posto_principal_nome} para voce voltar a abastecer conosco."
+                f"Olá, *{nome}*! 👋 Sentimos sua falta por aqui!\n\n"
+                f"Faz *{prof.dias_sem_abastecer} dias* que não te vemos no *{posto}*. "
+                f"Preparamos uma *condição especial de retorno* no app da Rede Lisboa para você voltar a abastecer com a gente. ⛽🎁\n\n"
+                f"Aproveite na sua próxima parada!"
                 + opt_out_footer
             )
             return ("INATIVO_30D", msg)
@@ -427,8 +450,10 @@ class CommercialEngine:
         # 4) Risco elevado (45 a 60 dias) ou Perdido (> 60 dias, ate 120 dias)
         if prof.segmento == "risco_elevado" or (prof.segmento == "perdido" and prof.dias_sem_abastecer <= 120):
             msg = (
-                f"Ola, {prof.primeiro_nome}! Faz um tempo que nao te vemos na Rede Lisboa. "
-                f"Preparamos uma oferta especial de retorno no {prof.posto_principal_nome} — aproveite!"
+                f"Olá, *{nome}*! 👋 Quanto tempo!\n\n"
+                f"A *Rede Lisboa* preparou uma *oferta especial de boas-vindas de volta* no *{posto}* pelo app — "
+                f"queremos muito te receber novamente por aqui! ⛽💚\n\n"
+                f"Passe no posto e aproveite sua vantagem."
                 + opt_out_footer
             )
             return ("REATIVACAO_60D", msg)
@@ -436,13 +461,39 @@ class CommercialEngine:
         # 5) Cliente ativo que reduziu a frequencia >= 50%
         if prof.queda_frequencia:
             msg = (
-                f"Ola, {prof.primeiro_nome}! Que bom continuar te vendo na Rede Lisboa! "
-                f"Preparamos uma vantagem exclusiva no {prof.posto_principal_nome} para seus proximos abastecimentos."
+                f"Olá, *{nome}*! 👋 Que bom continuar te vendo na *Rede Lisboa*!\n\n"
+                f"Preparamos uma *vantagem exclusiva no app* para os seus próximos abastecimentos no *{posto}*. ⛽⭐\n\n"
+                f"Aproveite na sua próxima visita!"
                 + opt_out_footer
             )
             return ("QUEDA_FREQUENCIA", msg)
 
         return None
+
+    def refresh_pending_messages(self, *, reference_date: Optional[date] = None) -> int:
+        """Atualiza o texto das campanhas ainda pendentes para o padrao mais recente."""
+        ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
+        prof_map = {p.id_tx_pessoa: p for p in profiles}
+        updated = 0
+        with self.store.connect() as conn:
+            pending = conn.execute(
+                "SELECT id, id_tx_pessoa, campaign_type FROM commercial_campaigns WHERE status = 'pendente_aprovacao'"
+            ).fetchall()
+            for row in pending:
+                prof = prof_map.get(str(row["id_tx_pessoa"]))
+                if not prof:
+                    continue
+                chosen = self._choose_campaign(prof, ref_date)
+                if not chosen:
+                    continue
+                _, new_msg = chosen
+                clean_posto = _clean_station_name(prof.posto_principal_nome)
+                conn.execute(
+                    "UPDATE commercial_campaigns SET message_text = ?, posto_principal_nome = ? WHERE id = ?",
+                    (new_msg, clean_posto, row["id"]),
+                )
+                updated += 1
+        return updated
 
     def track_conversions(self) -> dict[str, Any]:
         """Verifica se clientes com campanha 'enviada' voltaram dentro da janela de conversao."""

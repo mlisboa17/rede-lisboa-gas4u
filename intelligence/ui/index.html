@@ -3,115 +3,204 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rede Lisboa — Inteligência & Auditoria</title>
+  <title>Rede Lisboa — Central de Inteligência & Auditoria</title>
   <style>
     :root {
-      --bg: #0b101b;
-      --card: #121a2b;
-      --border: #1f2b44;
-      --text: #e6edf7;
-      --muted: #93a3bd;
+      --bg: #070b14;
+      --card: rgba(16, 24, 41, 0.92);
+      --card-2: #141f34;
+      --border: #1f2e4a;
+      --text: #eef3fb;
+      --muted: #94a6c4;
       --audit: #f97316;
-      --audit-bg: rgba(249, 115, 22, 0.12);
+      --audit-bg: rgba(249, 115, 22, 0.14);
       --comm: #10b981;
-      --comm-bg: rgba(16, 185, 129, 0.12);
+      --comm-bg: rgba(16, 185, 129, 0.14);
       --brief: #38bdf8;
-      --brief-bg: rgba(56, 189, 248, 0.12);
+      --brief-bg: rgba(56, 189, 248, 0.14);
+      --danger: #f87171;
+      --gold: #fbbf24;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: radial-gradient(circle at 20% 0%, #14213d 0%, var(--bg) 55%);
+      background:
+        radial-gradient(circle at 12% 0%, rgba(249, 115, 22, 0.14) 0%, transparent 40%),
+        radial-gradient(circle at 88% 10%, rgba(16, 185, 129, 0.13) 0%, transparent 42%),
+        radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.1) 0%, transparent 45%),
+        var(--bg);
       color: var(--text);
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 28px 20px;
     }
-    .wrap { max-width: 960px; width: 100%; }
-    .header { text-align: center; margin-bottom: 36px; }
+    .wrap { max-width: 1120px; width: 100%; }
+    .header { text-align: center; margin-bottom: 26px; }
     .badge {
-      display: inline-block;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.12);
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.1);
       border: 1px solid var(--border);
-      color: var(--muted);
-      font-size: 12px;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      margin-bottom: 14px;
+      color: #cbd5e1; font-size: 12px; letter-spacing: 0.06em;
+      text-transform: uppercase; margin-bottom: 14px; font-weight: 600;
     }
-    h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 10px; }
-    .sub { color: var(--muted); font-size: 15px; max-width: 640px; margin: 0 auto; line-height: 1.5; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+      box-shadow: 0 0 10px #22c55e;
+    }
+    h1 { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; letter-spacing: -0.025em; margin-bottom: 10px; }
+    .sub { color: var(--muted); font-size: 15px; max-width: 680px; margin: 0 auto; line-height: 1.55; }
+
+    .live-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 12px;
+      margin: 24px 0 28px;
+    }
+    .live-kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      backdrop-filter: blur(8px);
+      transition: border-color 0.15s;
+    }
+    .live-kpi:hover { border-color: #344b73; }
+    .live-kpi label {
+      font-size: 11px; color: var(--muted); text-transform: uppercase;
+      letter-spacing: 0.05em; display: block; font-weight: 600;
+    }
+    .live-kpi .v { font-size: 22px; font-weight: 800; margin-top: 5px; font-variant-numeric: tabular-nums; }
+    .live-kpi .s { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .v.audit { color: var(--audit); }
+    .v.danger { color: var(--danger); }
+    .v.gold { color: var(--gold); }
+    .v.comm { color: var(--comm); }
+    .v.brief { color: var(--brief); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 28px;
+      border-radius: 18px;
+      padding: 26px;
       text-decoration: none;
       color: inherit;
       transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
+      position: relative;
+      overflow: hidden;
     }
-    .card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
-    .card.audit:hover { border-color: var(--audit); }
-    .card.comm:hover { border-color: var(--comm); }
-    .card.brief:hover { border-color: var(--brief); }
+    .card::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; opacity: 0.85;
+    }
+    .card.audit::before { background: linear-gradient(90deg, var(--audit), #ef4444); }
+    .card.comm::before { background: linear-gradient(90deg, var(--comm), #34d399); }
+    .card.brief::before { background: linear-gradient(90deg, var(--brief), #818cf8); }
+    .card:hover { transform: translateY(-4px); box-shadow: 0 22px 46px rgba(0, 0, 0, 0.42); }
+    .card.audit:hover { border-color: rgba(249, 115, 22, 0.65); }
+    .card.comm:hover { border-color: rgba(16, 185, 129, 0.65); }
+    .card.brief:hover { border-color: rgba(56, 189, 248, 0.65); }
+
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
     .icon {
       width: 48px; height: 48px; border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 24px; margin-bottom: 18px;
+      font-size: 23px;
     }
     .audit .icon { background: var(--audit-bg); border: 1px solid rgba(249, 115, 22, 0.35); }
     .comm .icon { background: var(--comm-bg); border: 1px solid rgba(16, 185, 129, 0.35); }
     .brief .icon { background: var(--brief-bg); border: 1px solid rgba(56, 189, 248, 0.35); }
-    .card h2 { font-size: 21px; margin-bottom: 10px; }
-    .card p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12); color: #cbd5e1;
+    }
+    .card h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 16px; }
     ul { list-style: none; margin-bottom: 22px; }
-    li { font-size: 13px; color: #cbd5e1; padding: 4px 0; }
-    li::before { content: "• "; font-weight: bold; }
+    li { font-size: 13px; color: #cbd5e1; padding: 4px 0; display: flex; gap: 8px; align-items: flex-start; }
+    li::before { content: "✓"; font-weight: 800; flex-shrink: 0; }
     .audit li::before { color: var(--audit); }
     .comm li::before { color: var(--comm); }
     .brief li::before { color: var(--brief); }
     .cta {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
+      padding: 12px 16px; border-radius: 10px; font-weight: 700; font-size: 14px;
+      transition: filter 0.15s;
     }
+    .card:hover .cta { filter: brightness(1.08); }
     .audit .cta { background: var(--audit); color: #0b101b; }
     .comm .cta { background: var(--comm); color: #052e1e; }
     .brief .cta { background: var(--brief); color: #082f49; }
+
     .footer {
-      text-align: center; margin-top: 28px; color: var(--muted); font-size: 12px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      margin-top: 26px; padding-top: 16px; border-top: 1px solid rgba(31, 46, 74, 0.7);
+      color: var(--muted); font-size: 12px;
     }
-    .footer a { color: #93c5fd; text-decoration: none; }
+    .footer a { color: #93c5fd; text-decoration: none; font-weight: 600; }
+    .footer a:hover { text-decoration: underline; }
+    .kbd {
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 5px;
+      padding: 2px 6px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #cbd5e1;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="header">
-      <div class="badge">Rede Lisboa • 9 Postos • GAS4YOU / WebPosto</div>
+      <div class="badge"><span class="pulse-dot"></span> Rede Lisboa • 9 Postos • GAS4YOU + WebPosto API</div>
       <h1>Central de Inteligência e Auditoria</h1>
       <p class="sub">
-        Módulos estritamente separados por objetivo, permissões de acesso e governança LGPD.
-        Selecione o ambiente de acordo com o seu perfil.
+        Ambientes independentes com governança LGPD, cruzamento automático de frentistas via WebPosto e detecção diária de perdas e oportunidades comerciais.
       </p>
     </div>
+
+    <section class="live-strip" id="liveStrip" style="display:none;" aria-label="Resumo em tempo real da rede">
+      <div class="live-kpi">
+        <label>⛽ Postos Ativos</label>
+        <div class="v brief" id="lPostos">—</div>
+        <div class="s" id="lPostosSub">—</div>
+      </div>
+      <div class="live-kpi">
+        <label>💰 Descontos em Alerta (Mês)</label>
+        <div class="v danger" id="lDescMes">—</div>
+        <div class="s" id="lDescSub">—</div>
+      </div>
+      <div class="live-kpi">
+        <label>🛡️ Alertas Pendentes</label>
+        <div class="v audit" id="lPend">—</div>
+        <div class="s" id="lFrentSub">—</div>
+      </div>
+      <div class="live-kpi">
+        <label>⭐ VIPs Reais em Risco</label>
+        <div class="v gold" id="lVips">—</div>
+        <div class="s" id="lVipsSub">—</div>
+      </div>
+      <div class="live-kpi">
+        <label>💬 Fila WhatsApp</label>
+        <div class="v comm" id="lCamp">—</div>
+        <div class="s" id="lCampSub">—</div>
+      </div>
+    </section>
 
     <div class="grid">
       <a class="card audit" href="/audit/ui">
         <div>
-          <div class="icon">🛡️</div>
+          <div class="card-top">
+            <div class="icon">🛡️</div>
+            <span class="pill" id="pillAudit">Prevenção de Perdas</span>
+          </div>
           <h2>Auditoria & Prevenção de Perdas</h2>
-          <p>Detecção diária de anomalias operacionais, rajadas de lançamentos, descontos fora do padrão e ranking de verificação.</p>
+          <p>Detecção diária de rajadas de fechamento de turno, anomalias operacionais, descontos fora do padrão e ranking de frentistas.</p>
           <ul>
-            <li>Alertas por posto com evidência completa (id_operacao, horário, litros)</li>
-            <li>Workflow de ocorrência (Análise → Justificada Frota / Confirmada)</li>
-            <li>Ranking de frentistas (CPF mascarado) + Exportação CSV</li>
+            <li>Nome do posto, cliente, frentista e hora exata em cada ocorrência</li>
+            <li>Sincronização direta da API WebPosto + upload CSV drag-and-drop</li>
+            <li>Navegação sequencial de alertas e dossiê copiável para o gerente</li>
           </ul>
         </div>
         <div class="cta">Abrir Painel de Auditoria →</div>
@@ -119,13 +208,16 @@
 
       <a class="card comm" href="/commercial/ui">
         <div>
-          <div class="icon">📈</div>
+          <div class="card-top">
+            <div class="icon">📈</div>
+            <span class="pill" id="pillComm">Retenção & ROI</span>
+          </div>
           <h2>Inteligência Comercial & Recuperação</h2>
-          <p>Retenção de clientes por ciclo individual, proteção de VIPs em risco, fila de campanhas WhatsApp com LGPD e medição de ROI.</p>
+          <p>Carteira blindada contra anomalias, recuperação por ciclo individual, proteção de VIPs reais e campanhas WhatsApp com LGPD.</p>
           <ul>
-            <li>Funil de retenção + VIPs em risco e receita mensal estimada</li>
-            <li>Revisão/aprovação de mensagens WhatsApp com cooldown 21d</li>
-            <li>Controle de Opt-out LGPD em 1 clique + Exportação CSV</li>
+            <li>Mensagens humanizadas com preview real em balão do WhatsApp</li>
+            <li>Edição de texto, aprovação em lote e cópia em 1 clique</li>
+            <li>Enriquecimento de telefones/aniversários por CSV + Opt-out LGPD</li>
           </ul>
         </div>
         <div class="cta">Abrir Painel Comercial →</div>
@@ -133,13 +225,16 @@
 
       <a class="card brief" href="/briefing/ui">
         <div>
-          <div class="icon">📋</div>
+          <div class="card-top">
+            <div class="icon">📋</div>
+            <span class="pill" id="pillBrief">Diretoria • 07h</span>
+          </div>
           <h2>Resumo Executivo Matinal</h2>
-          <p>Visão diária da diretoria: saúde dos 9 postos (alerta de unidades zeradas), rajadas e R$ em descontos + VIPs reais em risco.</p>
+          <p>Leitura de 1 minuto para a diretoria: saúde dos 9 postos, alertas de unidades zeradas, impacto em R$ e VIPs em risco.</p>
           <ul>
-            <li>Detecção automática de postos sem movimento (7 dias)</li>
-            <li>Texto formatado pronto para copiar no WhatsApp da diretoria</li>
-            <li>Gerado todo dia pela rotina automática às 07h</li>
+            <li>Filtro por unidade específica ou visão consolidada dos 9 postos</li>
+            <li>Texto formatado pronto para colar no WhatsApp da diretoria</li>
+            <li>Gerado automaticamente todo dia às 07h00</li>
           </ul>
         </div>
         <div class="cta">Abrir Resumo Matinal →</div>
@@ -147,8 +242,42 @@
     </div>
 
     <div class="footer">
-      Documentação técnica da API: <a href="/docs" target="_blank">/docs (OpenAPI)</a>
+      <span>Dica: dentro dos painéis use <span class="kbd">/</span> para buscar e <span class="kbd">ESC</span> para fechar janelas.</span>
+      <span>API OpenAPI: <a href="/docs" target="_blank">/docs</a></span>
     </div>
   </div>
+
+  <script>
+    function fmtNum(n) { return Number(n || 0).toLocaleString('pt-BR'); }
+    function fmtBRL(n) { return 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    async function loadLivePulse() {
+      try {
+        const key = sessionStorage.getItem('rede_lisboa_audit_key') || '';
+        const res = await fetch('/briefing/latest', { headers: key ? { 'X-Audit-Key': key } : {} });
+        if (!res.ok) return;
+        const { briefing: b } = await res.json();
+        const op = b.operacao_rede || {};
+        const au = b.auditoria || {};
+        const cm = b.comercial || {};
+        document.getElementById('liveStrip').style.display = 'grid';
+        document.getElementById('lPostos').textContent = `${op.postos_ativos_no_dia}/${op.total_postos_esperados}`;
+        document.getElementById('lPostosSub').textContent = `${b.data_referencia} • ${fmtNum(op.ops_totais_no_dia)} ops`;
+        document.getElementById('lDescMes').textContent = fmtBRL(au.desconto_alertas_mes_rs || 0);
+        document.getElementById('lDescSub').textContent = `Mês ${b.mes_referencia} • Dia: ${fmtBRL(au.desconto_alertas_dia_rs || 0)}`;
+        document.getElementById('lPend').textContent = fmtNum(au.alertas_pendentes_total || 0);
+        document.getElementById('lFrentSub').textContent = `Frentistas: ${au.cobertura_cpf_frentista_pct || 0}% da rede`;
+        document.getElementById('lVips').textContent = `${fmtNum(cm.vips_reais_em_risco)} / ${fmtNum(cm.vips_reais_total)}`;
+        document.getElementById('lVipsSub').textContent = `${fmtBRL(cm.faturamento_mensal_vips_em_risco_rs || 0)}/mês em risco`;
+        document.getElementById('lCamp').textContent = fmtNum(cm.campanhas_pendentes || 0);
+        document.getElementById('lCampSub').textContent = `Pendentes • ROI: ${fmtBRL(cm.receita_recuperada_rs || 0)}`;
+
+        document.getElementById('pillAudit').textContent = `${fmtNum(au.alertas_pendentes_total || 0)} pendentes`;
+        document.getElementById('pillComm').textContent = `${fmtNum(cm.campanhas_pendentes || 0)} na fila`;
+        document.getElementById('pillBrief').textContent = `Base ${b.data_referencia}`;
+      } catch (e) {}
+    }
+    loadLivePulse();
+  </script>
 </body>
 </html>

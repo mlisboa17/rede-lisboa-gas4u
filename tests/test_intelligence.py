@@ -1041,3 +1041,67 @@ def test_webposto_api_abastecimentos_sincroniza_nome_frentista_e_pagina(tmp_path
     assert "TOKEN_TESTE" not in str(pub)
 
 
+def test_edicao_mensagem_whatsapp_lote_e_limpeza_nome_posto(tmp_path: Path) -> None:
+    store = IntelligenceStore(tmp_path / "msg_ux.db")
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "M1", "nome": "ANA SILVA", "telefone": "+5581999990001"},
+            {"id_tx_pessoa": "M2", "nome": "BRUNO COSTA", "telefone": "+5581999990002"},
+        ]
+    )
+    store.upsert_operations(
+        [
+            _make_op(
+                901,
+                posto=426,
+                posto_nome="Posto Doze Filial (antigo Posto Real Recife; exibido como 'POSTO DOZE FILIAL II' no WebPosto)",
+                pessoa="M1",
+                cliente_nome="ANA SILVA",
+                data_hora="2026-11-10 10:00:00",
+                total=200.0,
+            ),
+            _make_op(
+                902,
+                posto=424,
+                posto_nome="Posto Casa Caiada - Olinda/PE",
+                pessoa="M2",
+                cliente_nome="BRUNO COSTA",
+                data_hora="2026-11-12 10:00:00",
+                total=180.0,
+            ),
+        ]
+    )
+    CommercialEngine(store).run(reference_date=date(2026, 12, 18))
+
+    app = create_commercial_app()
+    app.dependency_overrides[get_commercial_store] = lambda: store
+    client = TestClient(app)
+
+    camps = client.get("/commercial/campaigns").json()["campanhas"]
+    assert len(camps) == 2
+    # Nome tecnico de posto limpo e texto acentuado
+    m1_camp = next(c for c in camps if c["id_tx_pessoa"] == "M1")
+    assert "Posto Doze Filial" in m1_camp["message_text"]
+    assert "antigo Posto Real" not in m1_camp["message_text"]
+    assert "Olá, *Ana*!" in m1_camp["message_text"]
+
+    # Edicao de mensagem via PATCH
+    r_patch = client.patch(
+        f"/commercial/campaigns/{m1_camp['id']}/message",
+        json={"message_text": "Olá Ana! Oferta personalizada da Rede Lisboa. Responda SAIR para sair."},
+    )
+    assert r_patch.status_code == 200
+    assert "Oferta personalizada" in r_patch.json()["message_text"]
+
+    # Aprovacao em lote via POST /commercial/campaigns/bulk-status
+    ids = [c["id"] for c in camps]
+    r_bulk = client.post(
+        "/commercial/campaigns/bulk-status",
+        json={"campaign_ids": ids, "status": "aprovada"},
+    )
+    assert r_bulk.status_code == 200
+    assert r_bulk.json()["atualizadas"] == 2
+    assert len(client.get("/commercial/campaigns", params={"status": "aprovada"}).json()["campanhas"]) == 2
+
+
+

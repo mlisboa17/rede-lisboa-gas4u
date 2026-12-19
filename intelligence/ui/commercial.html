@@ -40,7 +40,66 @@
     }
     .brand h1 { font-size: 18px; font-weight: 700; }
     .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .nav-pill {
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      text-decoration: none; color: var(--muted); border: 1px solid transparent; transition: all 0.15s;
+    }
+    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .nav-pill.active { color: #a7f3d0; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tab-count {
+      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+      font-size: 11px; background: rgba(148, 163, 184, 0.16); color: var(--text);
+    }
+    .toast-stack {
+      position: fixed; right: 20px; bottom: 20px; z-index: 90;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .toast {
+      background: #0d241f; border: 1px solid #2b5c50; color: var(--text);
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); pointer-events: auto;
+      animation: toastIn 0.2s ease-out;
+    }
+    .toast.ok { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
+    .toast.warn { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
+    .toast.err { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .wa-bubble {
+      max-width: 390px; font-size: 12.5px; color: #e9edef; white-space: pre-line; line-height: 1.48;
+      background: #005c4b; border: 1px solid #0b7a64; padding: 10px 12px;
+      border-radius: 12px 12px 12px 3px; position: relative; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    .wa-bubble-foot {
+      display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; font-size: 10px; color: rgba(233, 237, 239, 0.72);
+    }
+    .bulk-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 10px; padding: 9px 14px; margin-bottom: 12px; font-size: 13px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px;
+    }
+    .modal h3 { font-size: 17px; margin-bottom: 6px; }
+    .edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+    @media (max-width: 720px) { .edit-grid { grid-template-columns: 1fr; } }
+    textarea.wa-editor {
+      width: 100%; min-height: 210px; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      font-family: inherit; font-size: 13px; line-height: 1.5; resize: vertical;
+    }
+    .wa-phone-stage {
+      background: #0b141a; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
     button, .btn {
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
@@ -166,11 +225,16 @@
         <small>Rede Lisboa • Módulo isolado (governança LGPD, cooldown 21d e ROI)</small>
       </div>
     </div>
+    <nav class="nav-pills" aria-label="Navegação entre painéis">
+      <a class="nav-pill" href="/">🏠 Portal</a>
+      <a class="nav-pill" href="/audit/ui">🛡️ Auditoria</a>
+      <a class="nav-pill active" href="/commercial/ui">📈 Comercial</a>
+      <a class="nav-pill" href="/briefing/ui">📋 Briefing</a>
+    </nav>
     <div class="actions">
-      <a class="btn" href="/">← Portal</a>
-      <button onclick="openEnrichTab()">📞 Enriquecer Telefones (CSV)</button>
-      <button onclick="promptKey()">🔑 Chave API</button>
-      <button onclick="exportCurrentCsv()">📥 Exportar CSV (Excel)</button>
+      <button onclick="openEnrichTab()">📞 Enriquecer Telefones</button>
+      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button onclick="exportCurrentCsv()">📥 Exportar CSV</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
     </div>
   </header>
@@ -214,9 +278,9 @@
 
     <section class="panel">
       <div class="tabs">
-        <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp</button>
-        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais</button>
-        <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)</button>
+        <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp<span class="tab-count" id="cntCamp">0</span></button>
+        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais<span class="tab-count" id="cntCust">0</span></button>
+        <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)<span class="tab-count" id="cntAnom">0</span></button>
         <button class="tab" id="tabEnrichBtn" onclick="switchTab('enrich')">📞 Enriquecer Cadastro (CSV)</button>
       </div>
 
@@ -262,17 +326,28 @@
           <button class="btn-ghost" onclick="resetCampaignFilters()">🧹 Limpar</button>
         </div>
 
+        <div class="bulk-bar" id="bulkBar">
+          <span id="bulkLabel"><strong>0</strong> campanhas selecionadas</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-primary" onclick="bulkAction('aprovada')">✓ Aprovar selecionadas</button>
+            <button class="btn-gold" onclick="bulkAction('enviada')">📤 Marcar como enviadas</button>
+            <button onclick="bulkAction('cancelada')">✕ Cancelar selecionadas</button>
+            <button class="btn-ghost" onclick="clearSelection()">Limpar seleção</button>
+          </div>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
+                <th style="width:32px;"><input type="checkbox" id="chkAllCamp" onchange="toggleAllCampaigns(this.checked)" title="Selecionar todas" /></th>
                 <th>ID</th>
                 <th>Tipo</th>
                 <th>Cliente</th>
                 <th>Posto</th>
                 <th>Dias s/ Ir</th>
                 <th>Receita/Mês Est.</th>
-                <th>Mensagem WhatsApp</th>
+                <th>Prévia da Mensagem WhatsApp</th>
                 <th>Status</th>
                 <th>Ações</th>
               </tr>
@@ -407,12 +482,128 @@
     </section>
   </main>
 
+  <div class="modal-backdrop" id="editMsgBackdrop" onclick="if(event.target===this) closeEditModal()">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+        <div>
+          <h3 id="emTitle">✏️ Editar Mensagem WhatsApp</h3>
+          <small id="emSub" style="color:var(--muted);"></small>
+        </div>
+        <button onclick="closeEditModal()">✕ Fechar</button>
+      </div>
+      <div class="edit-grid">
+        <div>
+          <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:6px;">Texto da mensagem (use *negrito* e _itálico_)</label>
+          <textarea class="wa-editor" id="emText" oninput="updateLiveWaPreview()"></textarea>
+          <small style="color:var(--muted); display:block; margin-top:6px;">Mantenha sempre a instrução de descadastro ("responda SAIR") para conformidade LGPD.</small>
+        </div>
+        <div class="wa-phone-stage">
+          <div style="font-size:11px; color:var(--muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">📱 Pré-visualização no WhatsApp do Cliente</div>
+          <div class="wa-bubble" style="max-width:100%;" id="emPreview"></div>
+          <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end;">
+            <button onclick="copyEditorMessage()">📋 Copiar texto</button>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:16px;">
+        <button onclick="closeEditModal()">Cancelar</button>
+        <button onclick="saveEditedMessage(false)">💾 Salvar texto</button>
+        <button class="btn-primary" onclick="saveEditedMessage(true)">✓ Salvar e Aprovar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="optOutBackdrop" onclick="if(event.target===this) closeOptOutModal()">
+    <div class="modal" style="max-width:480px;">
+      <h3>🚫 Registrar Oposição LGPD (Opt-out)</h3>
+      <p id="optOutDesc" style="font-size:13px; color:var(--muted); margin:10px 0 12px; line-height:1.5;"></p>
+      <input type="text" id="optOutReason" placeholder="Motivo / canal (ex.: Respondeu SAIR no WhatsApp)" style="width:100%;" />
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+        <button onclick="closeOptOutModal()">Cancelar</button>
+        <button class="btn-danger" onclick="confirmOptOut()">🚫 Confirmar Opt-out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
+    <div class="modal" style="max-width:460px;">
+      <h3>🔑 Chave de Acesso do Comercial</h3>
+      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Commercial-Key</code> (deixe vazio se sem chave local).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua COMMERCIAL_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+        <button onclick="closeKeyModal()">Cancelar</button>
+        <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
   <script>
     const KEY_STORAGE = 'rede_lisboa_commercial_key';
+    const CAMP_LABELS = {
+      VIP_EM_RISCO: '⭐ VIP em Risco',
+      CICLO_ULTRAPASSADO: '⏱️ Ciclo Ultrapassado',
+      INATIVO_30D: '📣 Inativo 30d',
+      REATIVACAO_60D: '🔄 Reativação 45–120d',
+      QUEDA_FREQUENCIA: '📉 Queda de Frequência',
+      ANIVERSARIO: '🎂 Aniversário'
+    };
+    const CAMP_STATUS_LABELS = {
+      pendente_aprovacao: 'Pendente',
+      aprovada: 'Aprovada',
+      enviada: 'Enviada',
+      convertida: 'Convertida ✓',
+      cancelada: 'Cancelada',
+      bloqueada_lgpd: 'Bloqueada LGPD',
+      bloqueada_auditoria: 'Bloqueada Auditoria'
+    };
+    const SEG_LABELS = {
+      ativo: 'Ativo (0–15d)',
+      atencao: 'Atenção (16–29d)',
+      inativo: 'Inativo (30–44d)',
+      risco_elevado: 'Risco Elevado (45–60d)',
+      perdido: 'Perdido (60d+)'
+    };
+
     let activeTab = 'campaigns';
+    let currentCampaigns = [];
+    let selectedCampIds = new Set();
+    let editingCampaignId = null;
+    let pendingOptOutId = null;
     let campDebounce = null;
     let custDebounce = null;
     let anomDebounce = null;
+
+    function showToast(msg, type = 'ok') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const div = document.createElement('div');
+      div.className = `toast ${type}`;
+      div.textContent = msg;
+      stack.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.25s'; setTimeout(() => div.remove(), 260); }, 3200);
+    }
+
+    function formatWhatsAppHtml(rawText) {
+      let safe = escapeHtml(rawText || '');
+      safe = safe.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/_([^_]+)_/g, '<em style="opacity:0.86;">$1</em>');
+      return safe + '<div class="wa-bubble-foot"><span>Rede Lisboa</span><span>✓✓</span></div>';
+    }
+
+    function openKeyModal() {
+      document.getElementById('apiKeyInput').value = sessionStorage.getItem(KEY_STORAGE) || '';
+      document.getElementById('keyModalBackdrop').classList.add('open');
+      setTimeout(() => document.getElementById('apiKeyInput').focus(), 40);
+    }
+    function closeKeyModal() { document.getElementById('keyModalBackdrop').classList.remove('open'); }
+    function saveKeyModal() {
+      sessionStorage.setItem(KEY_STORAGE, document.getElementById('apiKeyInput').value.trim());
+      closeKeyModal();
+      showToast('🔑 Chave API do Comercial salva!');
+      loadAll();
+    }
 
     function debounceCampaigns() { clearTimeout(campDebounce); campDebounce = setTimeout(() => loadCampaigns(), 240); }
     function debounceCustomers() { clearTimeout(custDebounce); custDebounce = setTimeout(() => loadCustomers(), 240); }
@@ -433,7 +624,23 @@
       document.getElementById('cPosto').value = p;
       document.getElementById('uPosto').value = p;
       document.getElementById('aPosto').value = p;
-      loadAll();
+      document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEditModal();
+        closeOptOutModal();
+        closeKeyModal();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === '/') {
+        e.preventDefault();
+        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+        document.getElementById(map[activeTab] || 'cSearch')?.focus();
+      }
+    });
+
+    loadAll();
     }
 
     function resetGlobalFilters() {
@@ -459,7 +666,23 @@
       document.getElementById('aPosto').value = '';
       document.getElementById('aMinSpend').value = '';
       document.getElementById('aSearch').value = '';
-      loadAll();
+      document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEditModal();
+        closeOptOutModal();
+        closeKeyModal();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === '/') {
+        e.preventDefault();
+        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+        document.getElementById(map[activeTab] || 'cSearch')?.focus();
+      }
+    });
+
+    loadAll();
     }
 
     function resetCampaignFilters() {
@@ -503,7 +726,23 @@
       const val = prompt('Informe o X-Commercial-Key (deixe vazio se sem chave local):', sessionStorage.getItem(KEY_STORAGE) || '');
       if (val !== null) {
         sessionStorage.setItem(KEY_STORAGE, val.trim());
-        loadAll();
+        document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEditModal();
+        closeOptOutModal();
+        closeKeyModal();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === '/') {
+        e.preventDefault();
+        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+        document.getElementById(map[activeTab] || 'cSearch')?.focus();
+      }
+    });
+
+    loadAll();
       }
     }
 
@@ -629,32 +868,123 @@
 
     async function loadCampaigns() {
       const data = await apiFetch('/commercial/campaigns?' + buildCampaignParams().toString());
-      const items = data.campanhas || [];
+      currentCampaigns = data.campanhas || [];
+      selectedCampIds.clear();
+      updateBulkBar();
+      const chkAll = document.getElementById('chkAllCamp');
+      if (chkAll) chkAll.checked = false;
+      document.getElementById('cntCamp').textContent = fmtNum(currentCampaigns.length);
       const tbody = document.getElementById('campBody');
-      if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="empty">Nenhuma campanha encontrada nesse filtro.</td></tr>';
+      if (!currentCampaigns.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="empty">Nenhuma campanha encontrada nesse filtro.</td></tr>';
         return;
       }
-      tbody.innerHTML = items.map(c => `
+      tbody.innerHTML = currentCampaigns.map((c, idx) => `
         <tr>
+          <td><input type="checkbox" class="camp-chk" data-id="${c.id}" onchange="toggleOneCampaign(${c.id}, this.checked)" /></td>
           <td>#${c.id}</td>
-          <td><span class="badge ${c.campaign_type === 'VIP_EM_RISCO' ? 'b-vip' : 'b-ok'}">${c.campaign_type}</span></td>
+          <td><span class="badge ${c.campaign_type === 'VIP_EM_RISCO' ? 'b-vip' : 'b-ok'}">${CAMP_LABELS[c.campaign_type] || c.campaign_type}</span></td>
           <td><strong>${c.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${c.id_tx_pessoa} • ${c.telefone_mascarado || 'sem tel'}</small></td>
           <td>${c.posto_principal_nome || '—'}</td>
           <td>${c.dias_sem_abastecer}d${c.ciclo_habitual_dias ? `<br><small style="color:var(--muted);">ciclo ${c.ciclo_habitual_dias}d</small>` : ''}</td>
           <td><strong>${fmtBRL(c.receita_mensal_estimada)}</strong></td>
-          <td><div class="msg-preview">${escapeHtml(c.message_text)}</div></td>
-          <td><span class="badge b-warn">${c.status}</span></td>
+          <td><div class="wa-bubble">${formatWhatsAppHtml(c.message_text)}</div></td>
+          <td><span class="badge ${c.status === 'aprovada' || c.status === 'convertida' ? 'b-ok' : c.status.startsWith('bloqueada') || c.status === 'cancelada' ? 'b-risk' : 'b-warn'}">${CAMP_STATUS_LABELS[c.status] || c.status}</span></td>
           <td>
             <div class="row-btns">
+              <button onclick="copyCampaignMsg(${idx})" title="Copiar mensagem">📋 Copiar</button>
+              <button onclick="openEditModal(${idx})" title="Editar mensagem">✏️ Editar</button>
               <button class="btn-primary" onclick="setCampStatus(${c.id}, 'aprovada')">✓ Aprovar</button>
               <button class="btn-gold" onclick="setCampStatus(${c.id}, 'enviada')">📤 Enviada</button>
-              <button onclick="setCampStatus(${c.id}, 'cancelada')">✕</button>
-              <button class="btn-danger" onclick="optOut('${c.id_tx_pessoa}')">🚫 LGPD</button>
+              <button onclick="setCampStatus(${c.id}, 'cancelada')" title="Cancelar">✕</button>
+              <button class="btn-danger" onclick="optOut('${c.id_tx_pessoa}', '${String(c.primeiro_nome || '').replace(/'/g, "\\'")}')">🚫 LGPD</button>
             </div>
           </td>
         </tr>
       `).join('');
+    }
+
+    function toggleOneCampaign(id, checked) {
+      if (checked) selectedCampIds.add(id); else selectedCampIds.delete(id);
+      updateBulkBar();
+    }
+    function toggleAllCampaigns(checked) {
+      selectedCampIds.clear();
+      document.querySelectorAll('.camp-chk').forEach(el => {
+        el.checked = checked;
+        if (checked) selectedCampIds.add(Number(el.dataset.id));
+      });
+      updateBulkBar();
+    }
+    function clearSelection() {
+      toggleAllCampaigns(false);
+      const chkAll = document.getElementById('chkAllCamp');
+      if (chkAll) chkAll.checked = false;
+    }
+    function updateBulkBar() {
+      const bar = document.getElementById('bulkBar');
+      if (!bar) return;
+      const n = selectedCampIds.size;
+      bar.style.display = n > 0 ? 'flex' : 'none';
+      document.getElementById('bulkLabel').innerHTML = `<strong>${n}</strong> ${n === 1 ? 'campanha selecionada' : 'campanhas selecionadas'}`;
+    }
+    async function bulkAction(newStatus) {
+      const ids = Array.from(selectedCampIds);
+      if (!ids.length) return;
+      const res = await apiFetch('/commercial/campaigns/bulk-status', {
+        method: 'POST',
+        body: JSON.stringify({ campaign_ids: ids, status: newStatus })
+      });
+      showToast(`✅ ${res.atualizadas} campanhas atualizadas para "${CAMP_STATUS_LABELS[newStatus] || newStatus}"!`);
+      await loadAll();
+    }
+
+    async function copyCampaignMsg(idx) {
+      const c = currentCampaigns[idx];
+      if (!c) return;
+      await navigator.clipboard.writeText(c.message_text || '');
+      showToast(`📋 Mensagem de ${c.primeiro_nome} copiada!`);
+    }
+
+    function openEditModal(idx) {
+      const c = currentCampaigns[idx];
+      if (!c) return;
+      editingCampaignId = c.id;
+      document.getElementById('emTitle').textContent = `✏️ Editar Mensagem — Campanha #${c.id}`;
+      document.getElementById('emSub').textContent = `${c.primeiro_nome} (ID ${c.id_tx_pessoa}) • ${c.posto_principal_nome || ''} • ${CAMP_LABELS[c.campaign_type] || c.campaign_type}`;
+      document.getElementById('emText').value = c.message_text || '';
+      updateLiveWaPreview();
+      document.getElementById('editMsgBackdrop').classList.add('open');
+    }
+    function closeEditModal() {
+      document.getElementById('editMsgBackdrop').classList.remove('open');
+      editingCampaignId = null;
+    }
+    function updateLiveWaPreview() {
+      document.getElementById('emPreview').innerHTML = formatWhatsAppHtml(document.getElementById('emText').value);
+    }
+    async function copyEditorMessage() {
+      await navigator.clipboard.writeText(document.getElementById('emText').value || '');
+      showToast('📋 Texto copiado!');
+    }
+    async function saveEditedMessage(alsoApprove) {
+      if (!editingCampaignId) return;
+      const text = document.getElementById('emText').value.trim();
+      if (text.length < 5) { showToast('⚠️ A mensagem está muito curta.', 'warn'); return; }
+      await apiFetch(`/commercial/campaigns/${editingCampaignId}/message`, {
+        method: 'PATCH',
+        body: JSON.stringify({ message_text: text })
+      });
+      if (alsoApprove) {
+        await apiFetch(`/commercial/campaigns/${editingCampaignId}/status`, {
+          method: 'POST',
+          body: JSON.stringify({ status: 'aprovada' })
+        });
+      }
+      const cid = editingCampaignId;
+      closeEditModal();
+      showToast(alsoApprove ? `✅ Campanha #${cid} salva e aprovada!` : `💾 Mensagem da campanha #${cid} salva!`);
+      await loadAll();
     }
 
     function buildCustomerParams(limitOverride = null) {
@@ -686,6 +1016,7 @@
     async function loadCustomers() {
       const data = await apiFetch('/commercial/customers?' + buildCustomerParams().toString());
       const items = data.clientes || [];
+      document.getElementById('cntCust').textContent = fmtNum(items.length);
       const tbody = document.getElementById('custBody');
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="11" class="empty">Nenhum cliente encontrado com esses filtros.</td></tr>';
@@ -695,7 +1026,7 @@
         <tr>
           <td><strong>${u.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
           <td>${u.telefone_mascarado || '<span style="color:#f87171;">Sem tel</span>'}</td>
-          <td><span class="badge ${u.segmento === 'ativo' ? 'b-ok' : u.segmento === 'atencao' ? 'b-warn' : 'b-risk'}">${u.segmento}</span></td>
+          <td><span class="badge ${u.segmento === 'ativo' ? 'b-ok' : u.segmento === 'atencao' ? 'b-warn' : 'b-risk'}">${SEG_LABELS[u.segmento] || u.segmento}</span></td>
           <td>${u.is_vip ? '<span class="badge b-vip">⭐ VIP</span>' : '—'}</td>
           <td>${u.dias_sem_abastecer}d</td>
           <td>${u.ciclo_habitual_dias ? u.ciclo_habitual_dias + 'd' + (u.ciclo_ultrapassado ? ' ⚠️' : '') : '—'}</td>
@@ -703,7 +1034,7 @@
           <td>${fmtBRL(u.ticket_medio)}</td>
           <td><strong>${fmtBRL(u.receita_mensal_estimada)}</strong></td>
           <td>${u.posto_principal}${u.migrou_de_posto ? `<br><small style="color:#fde68a;">Veio de: ${u.posto_anterior}</small>` : ''}</td>
-          <td>${u.opt_out_lgpd ? '<span class="badge b-risk">Opt-out</span>' : `<button class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="optOut('${u.id_tx_pessoa}')">Opt-out</button>`}</td>
+          <td>${u.opt_out_lgpd ? '<span class="badge b-risk">Opt-out</span>' : `<button class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="optOut('${u.id_tx_pessoa}', '${String(u.primeiro_nome || '').replace(/'/g, "\\'")}')">Opt-out</button>`}</td>
         </tr>
       `).join('');
     }
@@ -713,15 +1044,31 @@
         method: 'POST',
         body: JSON.stringify({ status: st })
       });
+      showToast(`✅ Campanha #${id} marcada como "${CAMP_STATUS_LABELS[st] || st}"!`);
       await loadAll();
     }
 
-    async function optOut(idPessoa) {
-      if (!confirm(`Registrar oposição LGPD (Opt-out) para o cliente ${idPessoa}? Todas as campanhas pendentes serão bloqueadas.`)) return;
-      await apiFetch(`/commercial/privacy/${idPessoa}/opt-out`, {
+    function optOut(idPessoa, nome = '') {
+      pendingOptOutId = idPessoa;
+      document.getElementById('optOutDesc').textContent =
+        `Registrar direito de oposição LGPD para ${nome ? nome + ' (' : 'ID '}${idPessoa}${nome ? ')' : ''}? Todas as campanhas pendentes serão bloqueadas imediatamente.`;
+      document.getElementById('optOutReason').value = 'Solicitado no painel comercial';
+      document.getElementById('optOutBackdrop').classList.add('open');
+    }
+    function closeOptOutModal() {
+      document.getElementById('optOutBackdrop').classList.remove('open');
+      pendingOptOutId = null;
+    }
+    async function confirmOptOut() {
+      if (!pendingOptOutId) return;
+      const reason = document.getElementById('optOutReason').value.trim() || 'Solicitado no painel comercial';
+      const id = pendingOptOutId;
+      await apiFetch(`/commercial/privacy/${id}/opt-out`, {
         method: 'POST',
-        body: JSON.stringify({ opt_out: true, reason: 'Solicitado no painel comercial', actor: 'operador_comercial' })
+        body: JSON.stringify({ opt_out: true, reason, actor: 'operador_comercial' })
       });
+      closeOptOutModal();
+      showToast(`🚫 Opt-out LGPD registrado para conta ${id}.`, 'warn');
       await loadAll();
     }
 
@@ -770,6 +1117,7 @@
     async function loadAnomalies() {
       const data = await apiFetch('/commercial/customers?' + buildAnomalyParams().toString());
       const items = data.clientes || [];
+      document.getElementById('cntAnom').textContent = fmtNum(items.length);
       const tbody = document.getElementById('anomBody');
       if (!items.length) {
         tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma conta excluída encontrada com esses filtros.</td></tr>';
@@ -847,6 +1195,22 @@
       await loadDashboard();
       await Promise.all([loadCampaigns(), loadCustomers(), loadAnomalies()]);
     }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEditModal();
+        closeOptOutModal();
+        closeKeyModal();
+        return;
+      }
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === '/') {
+        e.preventDefault();
+        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+        document.getElementById(map[activeTab] || 'cSearch')?.focus();
+      }
+    });
 
     loadAll();
   </script>

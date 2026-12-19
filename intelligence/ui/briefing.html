@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,73 +18,340 @@
       --danger: #ef4444;
       --ok: #22c55e;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: var(--bg); color: var(--text); min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
     }
+
     header {
-      background: var(--surface); border-bottom: 1px solid var(--border);
-      padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 12px;
-      align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .brand-icon {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4);
-      display: flex; align-items: center; justify-content: center; font-size: 20px;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
     }
     .brand h1 { font-size: 18px; font-weight: 700; }
     .brand small { color: var(--muted); font-size: 12px; display: block; }
+    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .nav-pill {
+      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      text-decoration: none; color: var(--muted); border: 1px solid transparent; transition: all 0.15s;
+    }
+    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+    .nav-pill.active { color: #bae6fd; background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.45); }
     .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .toast-stack {
+      position: fixed; right: 20px; bottom: 20px; z-index: 90;
+      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+    }
+    .toast {
+      background: #102036; border: 1px solid rgba(56, 189, 248, 0.6); color: #e0f2fe;
+      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); animation: toastIn 0.2s ease-out;
+    }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .wa-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .wa-tab { padding: 5px 10px; font-size: 12px; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .wa-tab.active { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #bbf7d0; }
+    .wa-bubble-dir {
+      background: #005c4b; border: 1px solid #0b7a64; border-radius: 12px 12px 12px 3px;
+      padding: 14px 16px; font-size: 13px; color: #e9edef; white-space: pre-line; line-height: 1.55;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+    .link-btn {
+      background: none; border: none; color: #7dd3fc; padding: 0; font: inherit;
+      font-weight: 700; cursor: pointer; text-align: left; text-decoration: underline dotted;
+    }
+    .link-btn:hover { background: none; color: #bae6fd; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      max-width: 460px; width: 100%; padding: 22px;
+    }
     button, .btn, input[type="date"], select, input[type="search"] {
       background: var(--surface-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 8px;
       padding: 7px 11px; font-size: 13px; font-weight: 600; text-decoration: none;
     }
-    button, .btn, select { cursor: pointer; }
-    input[type="search"] { font-weight: 400; }
-    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
-    button:hover, .btn:hover { background: #1e304d; }
-    .btn-primary { background: var(--accent); color: #082f49; border-color: var(--accent); }
-    .btn-ghost { background: transparent; border: 1px dashed var(--border); color: var(--muted); font-size: 12px; }
-    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
-    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-    main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
+
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+      display: block;
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button,
+    .btn,
+    input[type="date"],
+    select,
+    input[type="search"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    button,
+    .btn,
+    select {
+      cursor: pointer;
+    }
+
+    input[type="search"] {
+      font-weight: 400;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+    }
+
+    button:hover,
+    .btn:hover {
+      background: #1e304d;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+
     .alert-banner {
-      background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.45);
-      color: #fecaca; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px;
-      font-size: 14px; display: none;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      font-size: 14px;
+      display: none;
     }
-    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
-    .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-    .kpi label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi .val { font-size: 26px; font-weight: 700; margin-top: 6px; }
-    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .val.danger { color: #f87171; }
-    .val.warn { color: #fbbf24; }
-    .val.ok { color: #4ade80; }
-    .val.accent { color: var(--accent); }
-    .grid-2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; margin-bottom: 18px; }
-    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
-    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
-    .panel h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th { text-align: left; padding: 9px; color: var(--muted); font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--border); }
-    td { padding: 9px; border-bottom: 1px solid rgba(36, 54, 82, 0.6); }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-    .st-ativo { background: rgba(34, 197, 94, 0.18); color: #86efac; }
-    .st-sem_movimento_dia { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
-    .st-sem_movimento_7d { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .kpi label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kpi .val {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .kpi .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .val.danger {
+      color: #f87171;
+    }
+
+    .val.warn {
+      color: #fbbf24;
+    }
+
+    .val.ok {
+      color: #4ade80;
+    }
+
+    .val.accent {
+      color: var(--accent);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .panel h2 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 9px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 9px;
+      border-bottom: 1px solid rgba(36, 54, 82, 0.6);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .st-ativo {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+
+    .st-sem_movimento_dia {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+    }
+
+    .st-sem_movimento_7d {
+      background: rgba(239, 68, 68, 0.22);
+      color: #fca5a5;
+    }
+
     .wa-box {
-      background: #07130f; border: 1px solid #1d4d3e; border-radius: 10px;
-      padding: 14px; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
-      white-space: pre-wrap; color: #d1fae5; line-height: 1.55;
+      background: #07130f;
+      border: 1px solid #1d4d3e;
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      color: #d1fae5;
+      line-height: 1.55;
     }
-    .copy-ok { color: #4ade80; font-size: 12px; margin-left: 8px; }
-    .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--danger); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
+
+    .copy-ok {
+      color: #4ade80;
+      font-size: 12px;
+      margin-left: 8px;
+    }
+
+    .err-bar {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      display: none;
+    }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
@@ -93,15 +361,20 @@
         <small id="subHeader">Saúde dos 9 postos, Auditoria (R$ descontos) e Comercial blindado</small>
       </div>
     </div>
+    <nav class="nav-pills" aria-label="Navegação entre painéis">
+      <a class="nav-pill" href="/">🏠 Portal</a>
+      <a class="nav-pill" href="/audit/ui">🛡️ Auditoria</a>
+      <a class="nav-pill" href="/commercial/ui">📈 Comercial</a>
+      <a class="nav-pill active" href="/briefing/ui">📋 Briefing</a>
+    </nav>
     <div class="actions">
-      <a class="btn" href="/">← Portal</a>
       <select id="bPosto" onchange="loadBriefing()">
         <option value="">Todos os 9 postos</option>
       </select>
       <input type="date" id="targetDate" onchange="loadBriefing()" />
       <button class="btn-ghost" onclick="resetGlobalBriefing()">🧹 Limpar</button>
-      <button onclick="promptKey()">🔑 Chave API</button>
-      <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar p/ WhatsApp</button>
+      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar WhatsApp</button>
       <button onclick="loadBriefing()">↻ Atualizar</button>
     </div>
   </header>
@@ -111,11 +384,26 @@
     <div id="zeroBanner" class="alert-banner"></div>
 
     <section class="kpis">
-      <div class="kpi"><label>Postos Ativos no Dia</label><div class="val accent" id="kPostos">—</div><div class="sub" id="kOpsDia">—</div></div>
-      <div class="kpi"><label>🛡️ Alertas no Dia</label><div class="val danger" id="kAlertasDia">—</div><div class="sub" id="kRajadasDia">—</div></div>
-      <div class="kpi"><label>💰 Descontos em Alerta (Mês)</label><div class="val warn" id="kDescMes">—</div><div class="sub" id="kDescDia">—</div></div>
-      <div class="kpi"><label>⭐ VIPs Reais em Risco</label><div class="val warn" id="kVips">—</div><div class="sub" id="kVipsRev">—</div></div>
-      <div class="kpi"><label>📈 ROI Recuperado</label><div class="val ok" id="kRoi">—</div><div class="sub" id="kCampPend">—</div></div>
+      <div class="kpi"><label>Postos Ativos no Dia</label>
+        <div class="val accent" id="kPostos">—</div>
+        <div class="sub" id="kOpsDia">—</div>
+      </div>
+      <div class="kpi"><label>🛡️ Alertas no Dia</label>
+        <div class="val danger" id="kAlertasDia">—</div>
+        <div class="sub" id="kRajadasDia">—</div>
+      </div>
+      <div class="kpi"><label>💰 Descontos em Alerta (Mês)</label>
+        <div class="val warn" id="kDescMes">—</div>
+        <div class="sub" id="kDescDia">—</div>
+      </div>
+      <div class="kpi"><label>⭐ VIPs Reais em Risco</label>
+        <div class="val warn" id="kVips">—</div>
+        <div class="sub" id="kVipsRev">—</div>
+      </div>
+      <div class="kpi"><label>📈 ROI Recuperado</label>
+        <div class="val ok" id="kRoi">—</div>
+        <div class="sub" id="kCampPend">—</div>
+      </div>
     </section>
 
     <section class="grid-2">
@@ -134,23 +422,43 @@
             <option value="ops_desc">Ordenar: Mais ops dia</option>
             <option value="ops7_desc">Ordenar: Mais ops 7d</option>
           </select>
-          <input type="search" id="pSearch" placeholder="🔍 Filtrar posto..." style="min-width:155px;" oninput="renderPostosTable()" />
+          <input type="search" id="pSearch" placeholder="🔍 Filtrar posto..." style="min-width:155px;"
+            oninput="renderPostosTable()" />
           <button class="btn-ghost" onclick="resetPostosFilter()">🧹 Limpar</button>
         </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Posto</th><th>Unidade</th><th>Ops Dia</th><th>Fat. Dia</th><th>Ops 7d</th><th>Último Mov.</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Posto</th>
+                <th>Unidade</th>
+                <th>Ops Dia</th>
+                <th>Fat. Dia</th>
+                <th>Ops 7d</th>
+                <th>Último Mov.</th>
+                <th>Status</th>
+              </tr>
+            </thead>
             <tbody id="postosBody"></tbody>
           </table>
         </div>
       </div>
 
       <div class="panel">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h2 style="margin:0;">📲 Texto Pronto para WhatsApp da Diretoria</h2>
-          <span id="copyStatus" class="copy-ok"></span>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+          <h2 style="margin:0;">📲 Resumo Pronto para WhatsApp da Diretoria</h2>
+          <div style="display:flex; gap:6px;">
+            <button style="padding:5px 10px; font-size:12px;" onclick="copyWhatsApp()">📋 Copiar</button>
+            <button style="padding:5px 10px; font-size:12px;" onclick="downloadWaTxt()">⬇️ .TXT</button>
+          </div>
         </div>
-        <div class="wa-box" id="waBox">Carregando...</div>
+        <div class="wa-tabs">
+          <button class="wa-tab active" id="wtVisual" onclick="setWaMode('visual')">📱 Visual WhatsApp</button>
+          <button class="wa-tab" id="wtRaw" onclick="setWaMode('raw')">📝 Texto Puro</button>
+          <button class="wa-tab" id="wtMd" onclick="setWaMode('md')">📄 Markdown</button>
+        </div>
+        <div class="wa-bubble-dir" id="waVisual">Carregando...</div>
+        <div class="wa-box" id="waBox" style="display:none;">Carregando...</div>
       </div>
     </section>
 
@@ -169,23 +477,113 @@
           <option value="investigar">🟠 Investigar</option>
           <option value="atencao">🟡 Atenção</option>
         </select>
-        <input type="search" id="dSearch" placeholder="🔍 Buscar ID, conta ou resumo..." style="min-width:210px;" oninput="renderDestaquesTable()" />
+        <input type="search" id="dSearch" placeholder="🔍 Buscar ID, conta ou resumo..." style="min-width:210px;"
+          oninput="renderDestaquesTable()" />
         <button class="btn-ghost" onclick="resetDestaquesFilter()">🧹 Limpar</button>
       </div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>ID</th><th>Posto</th><th>Regra</th><th>Sev.</th><th>Conta (ID)</th><th>Resumo</th></tr></thead>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Posto</th>
+              <th>Regra</th>
+              <th>Sev.</th>
+              <th>Conta (ID)</th>
+              <th>Resumo</th>
+            </tr>
+          </thead>
           <tbody id="destaquesBody"></tbody>
         </table>
       </div>
     </section>
   </main>
 
+  <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
+    <div class="modal">
+      <h3 style="margin-bottom:6px;">🔑 Chave de Acesso do Briefing</h3>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">Informe o <code>X-Audit-Key</code> (deixe em branco se sem chave local).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+        <button onclick="closeKeyModal()">Cancelar</button>
+        <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
   <script>
     const KEY_STORAGE = 'rede_lisboa_audit_key';
+    const RULE_LABELS = {
+      RAJADA_FECHAMENTO_TURNO: '🚨 Rajada Fechamento de Turno',
+      INTERVALO_CURTO: '⚡ Intervalo Curto (< 5 min)',
+      CPF_REPETIDO_DIA: '🔁 Repetição no Mesmo Dia',
+      CPF_REPETIDO_FRENTISTA_DIA: '👷 Repetição c/ Mesmo Frentista',
+      CONCENTRACAO_FRENTISTA: '🎯 Concentração por Frentista',
+      EXCLUSIVIDADE_CPF_FRENTISTA: '🔗 Exclusividade Cliente × Frentista',
+      VIAGEM_IMPOSSIVEL: '🚗 Viagem Impossível',
+      VOLUME_ATIPICO: '⛽ Volume Atípico',
+      HORARIO_ATIPICO: '🌙 Horário Madrugada',
+      DESCONTO_FORA_PADRAO: '💸 Desconto Atípico'
+    };
+    const ST_LABELS = {
+      ativo: 'Ativo',
+      sem_movimento_dia: 'Sem mov. no dia',
+      sem_movimento_7d: 'Zerado 7+ dias'
+    };
+
     let lastWaText = '';
+    let lastMdText = '';
+    let lastRefDate = '';
+    let waMode = 'visual';
     let postosRows = [];
     let destaquesRows = [];
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+    function formatWhatsAppHtml(rawText) {
+      let safe = escapeHtml(rawText || '');
+      safe = safe.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/_([^_]+)_/g, '<em style="opacity:0.86;">$1</em>');
+      return safe;
+    }
+    function showToast(msg) {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const div = document.createElement('div');
+      div.className = 'toast';
+      div.textContent = msg;
+      stack.appendChild(div);
+      setTimeout(() => { div.style.opacity = '0'; div.style.transition = 'opacity 0.25s'; setTimeout(() => div.remove(), 260); }, 3000);
+    }
+    function openKeyModal() {
+      document.getElementById('apiKeyInput').value = sessionStorage.getItem(KEY_STORAGE) || '';
+      document.getElementById('keyModalBackdrop').classList.add('open');
+      setTimeout(() => document.getElementById('apiKeyInput').focus(), 40);
+    }
+    function closeKeyModal() { document.getElementById('keyModalBackdrop').classList.remove('open'); }
+    function saveKeyModal() {
+      sessionStorage.setItem(KEY_STORAGE, document.getElementById('apiKeyInput').value.trim());
+      closeKeyModal();
+      showToast('🔑 Chave API salva!');
+      loadBriefing();
+    }
+    function setWaMode(mode) {
+      waMode = mode;
+      document.getElementById('wtVisual').classList.toggle('active', mode === 'visual');
+      document.getElementById('wtRaw').classList.toggle('active', mode === 'raw');
+      document.getElementById('wtMd').classList.toggle('active', mode === 'md');
+      document.getElementById('waVisual').style.display = mode === 'visual' ? 'block' : 'none';
+      document.getElementById('waBox').style.display = mode === 'visual' ? 'none' : 'block';
+      document.getElementById('waBox').textContent = mode === 'md' ? lastMdText : lastWaText;
+    }
+    function focusStationInBriefing(pid) {
+      document.getElementById('bPosto').value = String(pid);
+      loadBriefing();
+      showToast(`🔎 Briefing filtrado para o Posto ${pid}`);
+    }
 
     function getHeaders() {
       const key = sessionStorage.getItem(KEY_STORAGE) || '';
@@ -245,12 +643,12 @@
         ? rows.map(p => `
             <tr>
               <td><strong>${p.id_posto}</strong></td>
-              <td>${p.posto_nome}</td>
+              <td><button class="link-btn" onclick="focusStationInBriefing(${p.id_posto})" title="Filtrar briefing para esta unidade">${p.posto_nome}</button></td>
               <td>${fmtNum(p.ops_dia)}</td>
               <td>${fmtBRL(p.total_dia_rs)}</td>
               <td>${fmtNum(p.ops_7d)}</td>
               <td>${p.ultimo_movimento || '—'}</td>
-              <td><span class="badge st-${p.status_operacional}">${p.status_operacional}</span></td>
+              <td><span class="badge st-${p.status_operacional}">${ST_LABELS[p.status_operacional] || p.status_operacional}</span></td>
             </tr>
           `).join('')
         : '<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:20px;">Nenhum posto encontrado para esse filtro.</td></tr>';
@@ -276,7 +674,7 @@
             <tr>
               <td>#${a.id}</td>
               <td><strong>${a.id_posto}</strong> ${a.posto_nome || ''}</td>
-              <td><code>${a.rule_code}</code></td>
+              <td title="${a.rule_code}"><strong>${RULE_LABELS[a.rule_code] || a.rule_code}</strong></td>
               <td>${a.severity.toUpperCase()}</td>
               <td><code>${a.id_tx_pessoa || '—'}</code></td>
               <td>${a.summary}</td>
@@ -303,6 +701,8 @@
       const payload = await res.json();
       const b = payload.briefing;
       lastWaText = payload.whatsapp_text || '';
+      lastMdText = payload.markdown || '';
+      lastRefDate = b.data_referencia || '';
 
       // Popula catalogo de postos no filtro global
       const cat = b.postos_catalogo || [];
@@ -344,12 +744,13 @@
       postosRows = op.por_posto || [];
       renderPostosTable();
 
-      document.getElementById('waBox').textContent = lastWaText;
+      document.getElementById('waVisual').innerHTML = formatWhatsAppHtml(lastWaText);
+      document.getElementById('waBox').textContent = waMode === 'md' ? lastMdText : lastWaText;
 
       destaquesRows = au.destaques_do_dia || [];
       const dPostoSel = document.getElementById('dPosto');
       const prevDp = dPostoSel.value;
-      const dPostos = [...new Map(destaquesRows.map(a => [a.id_posto, a.posto_nome || String(a.id_posto)])).entries()].sort((a,b) => a[0]-b[0]);
+      const dPostos = [...new Map(destaquesRows.map(a => [a.id_posto, a.posto_nome || String(a.id_posto)])).entries()].sort((a, b) => a[0] - b[0]);
       dPostoSel.innerHTML = '<option value="">Todos os postos</option>' + dPostos.map(([id, nm]) => `<option value="${id}">${id} — ${nm}</option>`).join('');
       dPostoSel.value = prevDp;
 
@@ -363,14 +764,33 @@
     }
 
     async function copyWhatsApp() {
-      if (!lastWaText) return;
-      await navigator.clipboard.writeText(lastWaText);
-      const st = document.getElementById('copyStatus');
-      st.textContent = '✅ Copiado!';
-      setTimeout(() => st.textContent = '', 2500);
+      const txt = waMode === 'md' ? lastMdText : lastWaText;
+      if (!txt) return;
+      await navigator.clipboard.writeText(txt);
+      showToast(waMode === 'md' ? '📄 Markdown copiado!' : '📋 Resumo pronto para colar no WhatsApp da diretoria!');
     }
+
+    function downloadWaTxt() {
+      if (!lastWaText) return;
+      const blob = new Blob([lastWaText], { type: 'text/plain;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `briefing_rede_lisboa_${lastRefDate || 'hoje'}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('⬇️ Arquivo .TXT baixado!');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeKeyModal();
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === '/') { e.preventDefault(); document.getElementById('dSearch')?.focus(); }
+    });
 
     loadBriefing();
   </script>
 </body>
+
 </html>

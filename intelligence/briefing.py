@@ -285,53 +285,54 @@ def render_whatsapp_text(b: dict[str, Any]) -> str:
         else "REDE LISBOA"
     )
     secao_ops = (
-        f"*1. SAUDE OPERACIONAL ({escopo})*"
+        f"⛽ *1. SAÚDE OPERACIONAL ({escopo})*"
         if filtros.get("id_posto") is not None
-        else f"*1. SAUDE OPERACIONAL ({op['total_postos_esperados']} POSTOS)*"
+        else f"⛽ *1. SAÚDE OPERACIONAL ({op['total_postos_esperados']} POSTOS)*"
     )
 
     lines = [
-        f"*RESUMO EXECUTIVO MATINAL — {escopo} ({b['data_referencia']})*",
+        f"📋 *RESUMO EXECUTIVO MATINAL — {escopo} ({b['data_referencia']})*",
         "",
         secao_ops,
-        f"- Postos ativos no dia: {op['postos_ativos_no_dia']}/{op['total_postos_esperados']} ({_fmt_int(op['ops_totais_no_dia'])} ops | {_fmt_brl(op['faturamento_dia_rs'])})",
+        f"• Postos ativos no dia: *{op['postos_ativos_no_dia']}/{op['total_postos_esperados']}* ({_fmt_int(op['ops_totais_no_dia'])} ops | {_fmt_brl(op['faturamento_dia_rs'])})",
     ]
     if op["postos_zerados_7d"]:
         nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_7d"])
-        lines.append(f"- ALERTA ZERADOS (7 dias): {nomes}")
+        lines.append(f"• 🚨 *ALERTA ZERADOS (7 dias):* {nomes}")
     elif op["postos_zerados_no_dia"]:
         nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_no_dia"])
-        lines.append(f"- Sem movimento no dia: {nomes}")
+        lines.append(f"• ⚠️ Sem movimento no dia: {nomes}")
     else:
         lines.append(
-            "- Posto registrou movimento normalmente."
+            "• ✅ Posto registrou movimento normalmente."
             if filtros.get("id_posto") is not None
-            else f"- Todos os {op['total_postos_esperados']} postos registraram movimento normalmente."
+            else f"• ✅ Todos os {op['total_postos_esperados']} postos registraram movimento normalmente."
         )
 
     lines.extend(
         [
             "",
-            "*2. AUDITORIA & PREVENCAO DE PERDAS*",
-            f"- Dia {b['data_referencia']}: {au['alertas_no_dia']} alertas ({au['alertas_alta_no_dia']} alta | {au['rajadas_turno_no_dia']} rajadas de turno) -> {_fmt_brl(au['desconto_alertas_dia_rs'])} em descontos",
-            f"- Ultimos 7 dias: {au['alertas_7d']} alertas ({au['rajadas_turno_7d']} rajadas de turno)",
-            f"- Mes {b['mes_referencia']}: {_fmt_brl(au['desconto_alertas_mes_rs'])} em descontos concentrados em alertas",
+            "🛡️ *2. AUDITORIA & PREVENÇÃO DE PERDAS*",
+            f"• Dia {b['data_referencia']}: *{au['alertas_no_dia']} alertas* ({au['alertas_alta_no_dia']} alta | {au['rajadas_turno_no_dia']} rajadas de turno) → *{_fmt_brl(au['desconto_alertas_dia_rs'])}* em descontos",
+            f"• Últimos 7 dias: {au['alertas_7d']} alertas ({au['rajadas_turno_7d']} rajadas de turno)",
+            f"• Mês {b['mes_referencia']}: *{_fmt_brl(au['desconto_alertas_mes_rs'])}* em descontos concentrados em alertas",
+            f"• Cobertura de frentistas (WebPosto API): *{au['cobertura_cpf_frentista_pct']}%*",
         ]
     )
     if au["top_postos_mes"]:
         top1 = au["top_postos_mes"][0]
         lines.append(
-            f"- Maior foco no mes: {top1['id_posto']} {top1['posto_nome']} ({_fmt_brl(top1['total_desconto_rs'])} em {top1['qtd_alertas']} alertas)"
+            f"• 🎯 Maior foco no mês: *{top1['id_posto']} {top1['posto_nome']}* ({_fmt_brl(top1['total_desconto_rs'])} em {top1['qtd_alertas']} alertas)"
         )
 
     lines.extend(
         [
             "",
-            "*3. COMERCIAL & RECUPERACAO (BLINDADO)*",
-            f"- VIPs reais em risco: {cm['vips_reais_em_risco']}/{cm['vips_reais_total']} ({_fmt_brl(cm['faturamento_mensal_vips_em_risco_rs'])}/mes)",
-            f"- Ciclo ultrapassado: {cm['ciclo_ultrapassado']} | Queda freq.: {cm['queda_frequencia']} | Inativos 30d+: {_fmt_int(cm['inativos_30d_mais'])}",
-            f"- Fila WhatsApp pendente: {_fmt_int(cm['campanhas_pendentes'])} (excluidas por anomalia: {cm['contas_excluidas_anomalia']} contas)",
-            f"- ROI recuperado: {_fmt_brl(cm['receita_recuperada_rs'])} ({cm['clientes_recuperados']} clientes)",
+            "📈 *3. COMERCIAL & RECUPERAÇÃO (CARTEIRA BLINDADA)*",
+            f"• ⭐ VIPs reais em risco: *{cm['vips_reais_em_risco']}/{cm['vips_reais_total']}* ({_fmt_brl(cm['faturamento_mensal_vips_em_risco_rs'])}/mês)",
+            f"• Sinais: {cm['ciclo_ultrapassado']} ciclo ultrapassado | {cm['queda_frequencia']} queda freq. | {_fmt_int(cm['inativos_30d_mais'])} inativos 30d+",
+            f"• 💬 Fila WhatsApp pendente: *{_fmt_int(cm['campanhas_pendentes'])}* (excluídas por anomalia: {cm['contas_excluidas_anomalia']} contas)",
+            f"• 💰 ROI recuperado: *{_fmt_brl(cm['receita_recuperada_rs'])}* ({cm['clientes_recuperados']} clientes)",
         ]
     )
     return "\n".join(lines)
