@@ -1108,43 +1108,193 @@ class AuditEngine:
         clauses = ["1=1"]
         params: list[Any] = []
         if status:
-            clauses.append("status = ?")
+            clauses.append("a.status = ?")
             params.append(status)
         if severity:
-            clauses.append("severity = ?")
+            clauses.append("a.severity = ?")
             params.append(severity)
         if id_posto is not None:
-            clauses.append("id_posto = ?")
+            clauses.append("a.id_posto = ?")
             params.append(id_posto)
         if rule_code:
-            clauses.append("rule_code = ?")
+            clauses.append("a.rule_code = ?")
             params.append(rule_code)
         if data_inicio is not None:
-            clauses.append("data_referencia >= ?")
+            clauses.append("a.data_referencia >= ?")
             params.append(data_inicio.isoformat())
         if data_fim is not None:
-            clauses.append("data_referencia <= ?")
+            clauses.append("a.data_referencia <= ?")
             params.append(data_fim.isoformat())
         if search and search.strip():
             q = f"%{search.strip()}%"
-            clauses.append("(CAST(id AS TEXT) LIKE ? OR COALESCE(id_tx_pessoa, '') LIKE ? OR summary LIKE ? OR COALESCE(posto_nome, '') LIKE ?)")
-            params.extend([q, q, q, q])
+            clauses.append(
+                "(CAST(a.id AS TEXT) LIKE ? OR COALESCE(a.id_tx_pessoa, '') LIKE ? "
+                "OR a.summary LIKE ? OR COALESCE(a.posto_nome, '') LIKE ? "
+                "OR COALESCE(c.nome, '') LIKE ?)"
+            )
+            params.extend([q, q, q, q, q])
 
         sql = f"""
-        SELECT * FROM audit_alerts
+        SELECT a.*, c.nome AS cliente_nome_cadastro
+        FROM audit_alerts a
+        LEFT JOIN customers c ON c.id_tx_pessoa = a.id_tx_pessoa
         WHERE {' AND '.join(clauses)}
-        ORDER BY risk_score DESC, data_referencia DESC, id DESC
+        ORDER BY a.risk_score DESC, a.data_referencia DESC, a.id DESC
         LIMIT ?
         """
         params.append(limit)
         with self.store.connect() as conn:
             rows = conn.execute(sql, params).fetchall()
 
+            parsed: list[tuple[dict[str, Any], Optional[str]]] = []
+            op_ids_needed: set[int] = set()
+            person_ids_needed: set[str] = set()
+            frentista_cpfs_needed: set[str] = set()
+
+            for r in rows:
+                item = dict(r)
+                raw_cpf_frent = item.pop("cpf_frentista", None)
+                item["cpf_frentista_mascarado"] = mask_cpf(raw_cpf_frent)
+                ev = json.loads(item.pop("evidence_json"))
+                item["evidence"] = ev
+                op_ids_needed.update(_extract_alert_op_ids(ev))
+                if item.get("id_tx_pessoa"):
+                    person_ids_needed.add(str(item["id_tx_pessoa"]))
+                if raw_cpf_frent:
+                    frentista_cpfs_needed.add(str(raw_cpf_frent))
+                parsed.append((item, raw_cpf_frent))
+
+            # Hidrata operacoes em lote (nome do posto, nome do cliente, nome do frentista, hora)
+            ops_map: dict[int, dict[str, Any]] = {}
+            if op_ids_needed:
+                op_id_list = sorted(op_ids_needed)
+                for i in range(0, len(op_id_list), 500):
+                    chunk = op_id_list[i : i + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    for orow in conn.execute(
+                        f"""
+                        SELECT id_operacao, id_posto, posto_nome, data_hora,
+                               id_tx_pessoa, cliente_nome, cpf_frentista, nome_frentista,
+                               produto, litros, total, desconto, perc_desconto
+                        FROM operations
+                        WHERE id_operacao IN ({placeholders})
+                        """,
+                        chunk,
+                    ).fetchall():
+                        od = dict(orow)
+                        ops_map[int(od["id_operacao"])] = od
+                        if od.get("id_tx_pessoa"):
+                            person_ids_needed.add(str(od["id_tx_pessoa"]))
+
+            # Nomes de clientes cadastrados
+            customers_name_map: dict[str, str] = {}
+            if person_ids_needed:
+                pid_list = sorted(person_ids_needed)
+                for i in range(0, len(pid_list), 500):
+                    chunk = pid_list[i : i + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    for crow in conn.execute(
+                        f"SELECT id_tx_pessoa, nome FROM customers WHERE id_tx_pessoa IN ({placeholders})",
+                        chunk,
+                    ).fetchall():
+                        if crow["nome"]:
+                            customers_name_map[str(crow["id_tx_pessoa"])] = str(crow["nome"]).strip()
+
+            # Nomes de frentistas conhecidos por CPF
+            frentista_name_map: dict[str, str] = {}
+            if frentista_cpfs_needed:
+                f_list = sorted(frentista_cpfs_needed)
+                for i in range(0, len(f_list), 500):
+                    chunk = f_list[i : i + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    for frow in conn.execute(
+                        f"""
+                        SELECT cpf_frentista, MAX(nome_frentista) AS nome_frentista
+                        FROM operations
+                        WHERE cpf_frentista IN ({placeholders}) AND nome_frentista IS NOT NULL
+                        GROUP BY cpf_frentista
+                        """,
+                        chunk,
+                    ).fetchall():
+                        if frow["nome_frentista"]:
+                            frentista_name_map[str(frow["cpf_frentista"])] = str(frow["nome_frentista"]).strip()
+
+            # Mapa de fallback de nomes dos postos
+            posto_name_map: dict[int, str] = {}
+            for prow in conn.execute(
+                "SELECT id_posto, MAX(posto_nome) AS posto_nome FROM operations WHERE posto_nome IS NOT NULL GROUP BY id_posto"
+            ).fetchall():
+                if prow["posto_nome"]:
+                    posto_name_map[int(prow["id_posto"])] = str(prow["posto_nome"]).strip()
+
+        def _hydrate_op(o: dict[str, Any]) -> None:
+            oid = o.get("id_operacao")
+            db_op = ops_map.get(int(oid)) if oid is not None else None
+            pid = db_op["id_posto"] if db_op else o.get("id_posto")
+            dh = (db_op["data_hora"] if db_op else o.get("data_hora")) or ""
+            o["data_hora"] = dh
+            o["data"] = dh[:10] if len(dh) >= 10 else ""
+            o["hora"] = dh[11:19] if len(dh) >= 19 else (dh[11:] if len(dh) > 11 else "")
+            if pid is not None:
+                o["id_posto"] = int(pid)
+                o["posto_nome"] = (
+                    (db_op.get("posto_nome") if db_op else None)
+                    or o.get("posto_nome")
+                    or posto_name_map.get(int(pid))
+                    or f"Posto {pid}"
+                )
+            cid = str(db_op["id_tx_pessoa"]) if (db_op and db_op.get("id_tx_pessoa")) else (str(o["id_tx_pessoa"]) if o.get("id_tx_pessoa") else None)
+            if cid:
+                o["id_tx_pessoa"] = cid
+                o["cliente_nome"] = (
+                    customers_name_map.get(cid)
+                    or (db_op.get("cliente_nome") if db_op else None)
+                    or o.get("cliente_nome")
+                    or ""
+                ).strip()
+            if db_op:
+                o["nome_frentista"] = (db_op.get("nome_frentista") or "").strip() or None
+                o["cpf_frentista_mascarado"] = mask_cpf(db_op.get("cpf_frentista"))
+                o["desconto"] = round(float(db_op.get("desconto") or 0.0), 2)
+                o["perc_desconto"] = round(float(db_op.get("perc_desconto") or 0.0), 2)
+            else:
+                o.setdefault("nome_frentista", None)
+
         result = []
-        for r in rows:
-            item = dict(r)
-            item["cpf_frentista_mascarado"] = mask_cpf(item.pop("cpf_frentista", None))
-            item["evidence"] = json.loads(item.pop("evidence_json"))
+        for item, raw_cpf_frent in parsed:
+            ev = item["evidence"]
+            hydrated_ops: list[dict[str, Any]] = []
+            if isinstance(ev, dict):
+                if isinstance(ev.get("operacoes"), list):
+                    for o in ev["operacoes"]:
+                        if isinstance(o, dict):
+                            _hydrate_op(o)
+                            hydrated_ops.append(o)
+                if isinstance(ev.get("operacao"), dict):
+                    _hydrate_op(ev["operacao"])
+                    hydrated_ops.append(ev["operacao"])
+                for key in ("operacao_1", "operacao_2"):
+                    if isinstance(ev.get(key), dict):
+                        _hydrate_op(ev[key])
+                        hydrated_ops.append(ev[key])
+
+            cid_alert = str(item["id_tx_pessoa"]) if item.get("id_tx_pessoa") else None
+            cliente_nome = (
+                (item.pop("cliente_nome_cadastro", None) or "").strip()
+                or (customers_name_map.get(cid_alert) if cid_alert else "")
+                or next((o.get("cliente_nome") for o in hydrated_ops if o.get("cliente_nome")), "")
+            )
+            item["cliente_nome"] = cliente_nome or None
+
+            nome_frent = (
+                (frentista_name_map.get(str(raw_cpf_frent)) if raw_cpf_frent else None)
+                or next((o.get("nome_frentista") for o in hydrated_ops if o.get("nome_frentista")), None)
+            )
+            item["nome_frentista"] = nome_frent
+
+            if item.get("id_posto") is not None and not item.get("posto_nome"):
+                item["posto_nome"] = posto_name_map.get(int(item["id_posto"]))
+
             result.append(item)
         return result
 
@@ -1158,10 +1308,17 @@ def _min_gap_minutes(grp: list[dict[str, Any]]) -> Optional[float]:
 
 
 def _op_brief(op: dict[str, Any]) -> dict[str, Any]:
+    dh = str(op.get("data_hora") or "")
     return {
         "id_operacao": op["id_operacao"],
         "id_posto": op["id_posto"],
-        "data_hora": op["data_hora"],
+        "posto_nome": (op.get("posto_nome") or "").strip() or None,
+        "data_hora": dh,
+        "data": dh[:10] if len(dh) >= 10 else "",
+        "hora": dh[11:19] if len(dh) >= 19 else (dh[11:] if len(dh) > 11 else ""),
+        "id_tx_pessoa": str(op.get("id_tx_pessoa") or ""),
+        "cliente_nome": (op.get("cliente_nome") or "").strip(),
+        "nome_frentista": (op.get("nome_frentista") or "").strip() or None,
         "produto": op["produto"],
         "litros": round(float(op["litros"]), 3),
         "total": round(float(op["total"]), 2),

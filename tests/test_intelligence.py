@@ -815,10 +815,20 @@ def test_filtros_completos_em_auditoria_comercial_e_briefing(tmp_path: Path) -> 
     r_dash_424 = client.get("/audit/dashboard", params={"id_posto": 424})
     assert r_dash_424.json()["alertas_pendentes"] == 0
 
-    # 2) Filtros Auditoria: alertas por data e busca textual
-    r_al_search = client.get("/audit/alerts", params={"data_inicio": "2026-12-10", "data_fim": "2026-12-10", "search": "ANOM_425"})
+    # 2) Filtros Auditoria: alertas por data e busca textual (inclusive por nome do cliente) + hidratacao das evidencias
+    r_al_search = client.get("/audit/alerts", params={"data_inicio": "2026-12-10", "data_fim": "2026-12-10", "search": "Conta Rajada 425"})
     assert r_al_search.status_code == 200
     assert r_al_search.json()["total"] >= 1
+    first_al = r_al_search.json()["alertas"][0]
+    assert first_al["cliente_nome"] == "Conta Rajada 425"
+    assert first_al["nome_frentista"] == "Joao Frentista"
+    ev_ops = first_al["evidence"].get("operacoes") or [first_al["evidence"].get("operacao_1")]
+    assert ev_ops and ev_ops[0]["posto_nome"] == "Posto Enseada do Norte"
+    assert ev_ops[0]["cliente_nome"] == "Conta Rajada 425"
+    assert ev_ops[0]["nome_frentista"] == "Joao Frentista"
+    assert ev_ops[0]["data"] == "2026-12-10"
+    assert ev_ops[0]["hora"] in ("06:55:00", "06:56:00", "06:57:00")
+
     r_al_miss = client.get("/audit/alerts", params={"data_inicio": "2026-12-14", "data_fim": "2026-12-15"})
     assert r_al_miss.json()["total"] == 0
 
