@@ -56,6 +56,16 @@ class AuditThresholds:
     reversals_day_attention: int = 3
     manual_ops_day_attention: int = 5
 
+    # Regra dedicada: rajada de fechamento de turno em conta nova (< 3 min, combustiveis distintos)
+    shift_burst_max_minutes: float = 3.0
+    shift_burst_new_account_max_days: int = 15
+    shift_burst_min_distinct_fuels: int = 2
+    shift_burst_windows: tuple[tuple[str, str, str], ...] = (
+        ("05:00", "06:30", "Fechamento Madrugada (05:00-06:30)"),
+        ("17:00", "18:30", "Fechamento Tarde (17:00-18:30)"),
+        ("21:00", "23:59", "Fechamento Noite (21:00-23:59)"),
+    )
+
 
 @dataclass(frozen=True)
 class CommercialThresholds:
@@ -71,9 +81,11 @@ class CommercialThresholds:
     cycle_overdue_multiplier: float = 1.6
     cycle_min_days_overdue: int = 10
 
-    # Cliente VIP (valor mensal estimado em R$ ou top percentil)
+    # Cliente VIP (exige recorrencia real >= 3 dias distintos em >= 2 semanas/meses)
     vip_min_monthly_spend: float = 600.0
-    vip_min_visits_90d: int = 4
+    vip_min_visits_90d: int = 3
+    vip_min_distinct_days: int = 3
+    vip_min_distinct_weeks: int = 2
 
     # Queda de frequencia (ultimos 30d vs media mensal dos 60d anteriores)
     drop_min_baseline_monthly_visits: float = 3.0

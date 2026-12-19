@@ -152,22 +152,22 @@
   <main>
     <div id="errBar" class="err-bar"></div>
     <div class="banner">
-      <span>🛡️ <strong>LGPD:</strong> Telefones mascarados na tela, cooldown de 21 dias anti-spam e botão de oposição (Opt-out) imediato.</span>
+      <span>🛡️ <strong>LGPD & Blindagem Comercial:</strong> Telefones mascarados, cooldown 21d, Opt-out imediato e contas com anomalia de alta prioridade isoladas automaticamente de VIPs e campanhas.</span>
       <span id="refDateInfo"></span>
     </div>
 
     <section class="kpis">
-      <div class="kpi"><label>Base Total de Clientes</label><div class="val" id="kTotal">—</div><div class="sub" id="kTel">Com telefone: —</div></div>
-      <div class="kpi"><label>VIPs em Risco</label><div class="val gold" id="kVipRisk">—</div><div class="sub" id="kVipRev">Receita/mês em risco: —</div></div>
+      <div class="kpi"><label>Base Elegível de Clientes</label><div class="val" id="kTotal">—</div><div class="sub" id="kTel">Com telefone: —</div></div>
+      <div class="kpi"><label>⭐ VIPs Reais em Risco</label><div class="val gold" id="kVipRisk">—</div><div class="sub" id="kVipRev">Receita/mês em risco: —</div></div>
       <div class="kpi"><label>Inativos 30+ Dias</label><div class="val danger" id="kInativos">—</div><div class="sub" id="kInatRev">Histórico: —</div></div>
       <div class="kpi"><label>Ciclo Ultrapassado</label><div class="val accent" id="kCiclo">—</div><div class="sub">Antes de completar 30 dias</div></div>
       <div class="kpi"><label>Queda Freq. / Migração</label><div class="val" id="kQueda">—</div><div class="sub" id="kMigra">Migrando de posto: —</div></div>
-      <div class="kpi"><label>ROI Campanhas</label><div class="val accent" id="kRoi">—</div><div class="sub" id="kConv">Conversão: —</div></div>
+      <div class="kpi"><label>🚫 Excluídas (Anomalia)</label><div class="val danger" id="kExcluidas">—</div><div class="sub" id="kRoiSub">Fora de VIP e WhatsApp</div></div>
     </section>
 
     <section class="panel">
       <div class="panel-head">
-        <h2>Funil de Retenção (clique em uma faixa para ver os clientes)</h2>
+        <h2>Funil de Retenção — Carteira Elegível (clique em uma faixa para ver os clientes)</h2>
       </div>
       <div class="funnel" id="funnel"></div>
     </section>
@@ -175,7 +175,8 @@
     <section class="panel">
       <div class="tabs">
         <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp</button>
-        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">Clientes Prioritários</button>
+        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais</button>
+        <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)</button>
       </div>
 
       <div id="tabCampaigns">
@@ -188,6 +189,7 @@
             <option value="convertida">Convertida (Retornou!)</option>
             <option value="cancelada">Cancelada</option>
             <option value="bloqueada_lgpd">Bloqueada LGPD</option>
+            <option value="bloqueada_auditoria">Bloqueada Auditoria</option>
           </select>
           <select id="cType" onchange="loadCampaigns()">
             <option value="">Todos os tipos</option>
@@ -256,7 +258,7 @@
                 <th>VIP</th>
                 <th>Dias s/ Ir</th>
                 <th>Ciclo (d)</th>
-                <th>Visitas</th>
+                <th>Visitas / Dias</th>
                 <th>Ticket Méd.</th>
                 <th>Receita/Mês</th>
                 <th>Posto Principal</th>
@@ -264,6 +266,28 @@
               </tr>
             </thead>
             <tbody id="custBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabAnomalies" style="display:none;">
+        <div class="banner" style="background:rgba(239,68,68,0.1); border-color:rgba(239,68,68,0.35); color:#fecaca;">
+          <span>🚫 <strong>Blindagem Ativa:</strong> Estas contas foram separadas logicamente da base comercial por possuírem sinalização de alta prioridade em auditoria — não entram como VIP e não recebem campanhas de WhatsApp.</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Conta (ID)</th>
+                <th>Telefone</th>
+                <th>Status Comercial</th>
+                <th>Dias s/ Ir</th>
+                <th>Visitas / Dias</th>
+                <th>Total Gasto</th>
+                <th>Posto Principal</th>
+              </tr>
+            </thead>
+            <tbody id="anomBody"></tbody>
           </table>
         </div>
       </div>
@@ -318,15 +342,18 @@
       activeTab = tab;
       document.getElementById('tabCampaigns').style.display = tab === 'campaigns' ? 'block' : 'none';
       document.getElementById('tabCustomers').style.display = tab === 'customers' ? 'block' : 'none';
+      document.getElementById('tabAnomalies').style.display = tab === 'anomalies' ? 'block' : 'none';
       document.getElementById('tabCampBtn').classList.toggle('active', tab === 'campaigns');
       document.getElementById('tabCustBtn').classList.toggle('active', tab === 'customers');
+      document.getElementById('tabAnomBtn').classList.toggle('active', tab === 'anomalies');
     }
 
     async function loadDashboard() {
       const d = await apiFetch('/commercial/dashboard');
-      document.getElementById('refDateInfo').textContent = `Data-base: ${d.data_referencia} • Opt-outs LGPD: ${fmtNum(d.clientes_opt_out_lgpd)}`;
+      document.getElementById('refDateInfo').textContent =
+        `Data-base: ${d.data_referencia} • ROI: ${fmtBRL(d.campanhas?.receita_gerada_pos_campanha || 0)} (${d.campanhas?.taxa_conversao_pct || 0}%) • Opt-outs LGPD: ${fmtNum(d.clientes_opt_out_lgpd)}`;
       document.getElementById('kTotal').textContent = fmtNum(d.total_clientes);
-      document.getElementById('kTel').textContent = `Com telefone: ${fmtNum(d.clientes_com_telefone)}`;
+      document.getElementById('kTel').textContent = `Com telefone: ${fmtNum(d.clientes_com_telefone)} (bruto: ${fmtNum(d.total_clientes_bruto)})`;
       document.getElementById('kVipRisk').textContent = `${fmtNum(d.clientes_vip_em_risco)} / ${fmtNum(d.clientes_vip_total)}`;
       document.getElementById('kVipRev').textContent = `Em risco: ${fmtBRL(d.faturamento_mensal_vips_em_risco)}/mês`;
       document.getElementById('kInativos').textContent = fmtNum(d.clientes_inativos_30d_mais);
@@ -334,8 +361,8 @@
       document.getElementById('kCiclo').textContent = fmtNum(d.clientes_ciclo_ultrapassado);
       document.getElementById('kQueda').textContent = fmtNum(d.clientes_queda_frequencia);
       document.getElementById('kMigra').textContent = `Migrando de posto: ${fmtNum(d.clientes_migrando_posto)}`;
-      document.getElementById('kRoi').textContent = fmtBRL(d.campanhas?.receita_gerada_pos_campanha || 0);
-      document.getElementById('kConv').textContent = `Enviadas: ${fmtNum(d.campanhas?.enviadas_total)} | Retornaram: ${fmtNum(d.campanhas?.clientes_recuperados)} (${d.campanhas?.taxa_conversao_pct || 0}%)`;
+      document.getElementById('kExcluidas').textContent = fmtNum(d.contas_excluidas_anomalia || 0);
+      document.getElementById('kRoiSub').textContent = `Fora de VIP e WhatsApp • Camp. bloq.: ${fmtNum(d.campanhas?.por_status?.bloqueada_auditoria || 0)}`;
 
       const segs = [
         { key: 'ativo', label: 'Ativo (0–15d)', cnt: d.por_segmento.ativo_0_15d, act: 'Fidelização' },
@@ -422,7 +449,7 @@
           <td>${u.is_vip ? '<span class="badge b-vip">⭐ VIP</span>' : '—'}</td>
           <td>${u.dias_sem_abastecer}d</td>
           <td>${u.ciclo_habitual_dias ? u.ciclo_habitual_dias + 'd' + (u.ciclo_ultrapassado ? ' ⚠️' : '') : '—'}</td>
-          <td>${u.total_visitas}${u.queda_frequencia ? ` <small style="color:#fca5a5;">(-${u.queda_pct}%)</small>` : ''}</td>
+          <td>${u.total_visitas} <small style="color:var(--muted);">(${u.dias_distintos}d / ${u.semanas_distintas}sem)</small>${u.queda_frequencia ? ` <small style="color:#fca5a5;">(-${u.queda_pct}%)</small>` : ''}</td>
           <td>${fmtBRL(u.ticket_medio)}</td>
           <td><strong>${fmtBRL(u.receita_mensal_estimada)}</strong></td>
           <td>${u.posto_principal}${u.migrou_de_posto ? `<br><small style="color:#fde68a;">Veio de: ${u.posto_anterior}</small>` : ''}</td>
@@ -482,8 +509,29 @@
       return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
     }
 
+    async function loadAnomalies() {
+      const data = await apiFetch('/commercial/customers?only_anomalies=true&limit=200');
+      const items = data.clientes || [];
+      const tbody = document.getElementById('anomBody');
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">Nenhuma conta excluída por anomalia.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = items.map(u => `
+        <tr>
+          <td><strong>${u.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
+          <td>${u.telefone_mascarado || '—'}</td>
+          <td><span class="badge b-risk">Excluída de VIP / Campanha</span></td>
+          <td>${u.dias_sem_abastecer}d</td>
+          <td>${u.total_visitas} (${u.dias_distintos}d / ${u.semanas_distintas}sem)</td>
+          <td><strong>${fmtBRL(u.total_gasto)}</strong></td>
+          <td>${u.posto_principal}</td>
+        </tr>
+      `).join('');
+    }
+
     async function loadAll() {
-      await Promise.all([loadDashboard(), loadCampaigns(), loadCustomers()]);
+      await Promise.all([loadDashboard(), loadCampaigns(), loadCustomers(), loadAnomalies()]);
     }
 
     loadAll();

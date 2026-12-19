@@ -48,7 +48,15 @@ commercial_router = APIRouter(
 
 
 class CampaignStatusRequest(BaseModel):
-    status: Literal["pendente_aprovacao", "aprovada", "enviada", "convertida", "cancelada", "bloqueada_lgpd"]
+    status: Literal[
+        "pendente_aprovacao",
+        "aprovada",
+        "enviada",
+        "convertida",
+        "cancelada",
+        "bloqueada_lgpd",
+        "bloqueada_auditoria",
+    ]
     sent_at: Optional[str] = Field(default=None, description="Data/hora ISO do envio, se aplicavel.")
 
 
@@ -80,17 +88,21 @@ def list_commercial_customers(
     only_cycle_overdue: bool = Query(default=False),
     only_frequency_drop: bool = Query(default=False),
     only_station_migration: bool = Query(default=False),
+    include_anomalies: bool = Query(default=False, description="Se true, inclui contas sinalizadas por anomalia."),
+    only_anomalies: bool = Query(default=False, description="Lista separadamente apenas contas bloqueadas por anomalia."),
     reference_date: Optional[date] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=500),
     store: IntelligenceStore = Depends(get_commercial_store),
 ) -> dict[str, Any]:
-    """Lista clientes priorizados por receita mensal em risco (sem expor telefone cru)."""
+    """Lista clientes priorizados por receita mensal em risco (exclui anomalias por padrao)."""
     items = CommercialEngine(store).list_priority_customers(
         segment=segment,
         only_vip=only_vip,
         only_cycle_overdue=only_cycle_overdue,
         only_frequency_drop=only_frequency_drop,
         only_station_migration=only_station_migration,
+        include_anomalies=include_anomalies,
+        only_anomalies=only_anomalies,
         reference_date=reference_date,
         limit=limit,
     )

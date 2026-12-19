@@ -385,3 +385,140 @@ def test_webposto_bridge_cruza_frentista_por_horario_e_valor(tmp_path: Path) -> 
         op = conn.execute("SELECT cpf_frentista, nome_frentista FROM operations WHERE id_operacao = 801").fetchone()
     assert op["cpf_frentista"] == "33344455566"
     assert op["nome_frentista"] == "Joao Frentista"
+
+
+def test_rajada_fechamento_turno_impacto_financeiro_deduplicado_e_blindagem_vip(tmp_path: Path) -> None:
+    store = IntelligenceStore(tmp_path / "frentes12.db")
+    ref_date = date(2026, 12, 18)
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "NOVA_425", "nome": "Conta Rajada", "telefone": "+5581999991001"},
+            {"id_tx_pessoa": "ANTIGA_425", "nome": "Cliente Antigo", "telefone": "+5581999991002"},
+            {"id_tx_pessoa": "VIP_FALSO", "nome": "Compra Unica", "telefone": "+5581999991003"},
+            {"id_tx_pessoa": "VIP_REAL", "nome": "Cliente Fiel", "telefone": "+5581999991004"},
+        ]
+    )
+
+    ops = [
+        # 1) Conta nova (1o uso em 17/12) fazendo rajada de 3 combustiveis distintos em < 3 min na virada 21:44
+        _make_op(
+            901, posto=425, posto_nome="Posto Enseada do Norte", pessoa="NOVA_425",
+            data_hora="2026-12-17 21:44:10", id_produto=1, produto="Gasolina Comum",
+            litros=90.0, total=590.0, desconto=13.0,
+        ),
+        _make_op(
+            902, posto=425, posto_nome="Posto Enseada do Norte", pessoa="NOVA_425",
+            data_hora="2026-12-17 21:45:05", id_produto=10, produto="Etanol Adit",
+            litros=110.0, total=530.0, desconto=11.0,
+        ),
+        _make_op(
+            903, posto=425, posto_nome="Posto Enseada do Norte", pessoa="NOVA_425",
+            data_hora="2026-12-17 21:46:15", id_produto=4, produto="Gasolina Premium Adit",
+            litros=40.0, total=390.0, desconto=6.0,
+        ),
+        # 2) Conta antiga (>15d de historico) fazendo 2 ops rapidas -> NAO deve disparar RAJADA_FECHAMENTO_TURNO
+        _make_op(910, posto=425, pessoa="ANTIGA_425", data_hora="2026-10-01 10:00:00", id_produto=1, total=100.0, desconto=2.0),
+        _make_op(911, posto=425, pessoa="ANTIGA_425", data_hora="2026-12-17 17:30:00", id_produto=1, total=100.0, desconto=2.0),
+        _make_op(912, posto=425, pessoa="ANTIGA_425", data_hora="2026-12-17 17:31:00", id_produto=10, total=100.0, desconto=2.0),
+        # 3) VIP_FALSO: gastou R$ 900 em 3 visitas na MESMA semana (dias 1, 2, 3 de nov) -> NAO e VIP
+        _make_op(920, posto=424, pessoa="VIP_FALSO", data_hora="2026-11-02 10:00:00", total=300.0, desconto=5.0),
+        _make_op(921, posto=424, pessoa="VIP_FALSO", data_hora="2026-11-03 10:00:00", total=300.0, desconto=5.0),
+        _make_op(922, posto=424, pessoa="VIP_FALSO", data_hora="2026-11-04 10:00:00", total=300.0, desconto=5.0),
+        # 4) VIP_REAL: gastou R$ 900 em 3 dias distintos em 3 semanas diferentes -> VIP real em risco!
+        _make_op(930, posto=424, pessoa="VIP_REAL", data_hora="2026-10-15 10:00:00", total=300.0, desconto=5.0),
+        _make_op(931, posto=424, pessoa="VIP_REAL", data_hora="2026-10-28 10:00:00", total=300.0, desconto=5.0),
+        _make_op(932, posto=424, pessoa="VIP_REAL", data_hora="2026-11-12 10:00:00", total=300.0, desconto=5.0),
+    ]
+    store.upsert_operations(ops)
+
+    # 1) Regra RAJADA_FECHAMENTO_TURNO
+    audit = AuditEngine(store)
+    ares = audit.run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+    assert ares["por_regra"].get("RAJADA_FECHAMENTO_TURNO") == 1
+
+    rajada = audit.list_alerts(rule_code="RAJADA_FECHAMENTO_TURNO")[0]
+    assert rajada["severity"] == "alta"
+    assert rajada["risk_score"] == 96
+    assert rajada["id_tx_pessoa"] == "NOVA_425"
+
+    # 3) Impacto financeiro em R$ deduplicado por id_operacao, por posto e mes
+    adash = audit.get_dashboard()
+    fin = adash["resumo_financeiro"]
+    # Ops unicas em alertas em dez/2026: 901 (13) + 902 (11) + 903 (6) + 911 (2) + 912 (2) = R$ 34.00 exatos!
+    assert fin["total_desconto_rs"] == 34.0
+    assert fin["operacoes_unicas"] == 5
+    mes_425 = next(r for r in adash["impacto_financeiro_por_posto_mes"] if r["id_posto"] == 425 and r["mes"] == "2026-12")
+    assert mes_425["total_desconto_rs"] == 34.0
+
+    # 2 & 4) Blindagem comercial + refinamento VIP
+    # Pre-insere campanha antiga da conta NOVA_425 para validar bloqueio automatico
+    store.upsert_campaign(
+        {
+            "dedup_key": "OLD:NOVA_425:2026-12",
+            "campaign_type": "VIP_EM_RISCO",
+            "id_tx_pessoa": "NOVA_425",
+            "id_posto_principal": 425,
+            "posto_principal_nome": "Posto Enseada do Norte",
+            "segment": "ativo",
+            "priority_score": 1500.0,
+            "receita_mensal_estimada": 1500.0,
+            "dias_sem_abastecer": 1,
+            "message_text": "msg antiga",
+        }
+    )
+
+    comm = CommercialEngine(store)
+    cres = comm.run(reference_date=ref_date)
+    assert cres["ignorados_anomalia_auditoria"] >= 1
+    assert cres["campanhas_bloqueadas_anomalia"] == 1
+
+    cdash = comm.get_dashboard(reference_date=ref_date)
+    assert cdash["contas_excluidas_anomalia"] == 2  # NOVA_425 e ANTIGA_425 (ambas tiveram alerta alta)
+    assert cdash["clientes_vip_total"] == 1  # Apenas VIP_REAL (VIP_FALSO barrado por recorrencia semanal!)
+    assert cdash["clientes_vip_em_risco"] == 1
+
+    eligibles = {c["id_tx_pessoa"]: c for c in comm.list_priority_customers(reference_date=ref_date)}
+    assert "NOVA_425" not in eligibles
+    assert eligibles["VIP_REAL"]["is_vip"] is True
+    assert eligibles["VIP_FALSO"]["is_vip"] is False
+
+    only_anom = {c["id_tx_pessoa"] for c in comm.list_priority_customers(only_anomalies=True, reference_date=ref_date)}
+    assert "NOVA_425" in only_anom
+
+
+def test_upload_csv_webposto_via_endpoint_atualiza_ranking(tmp_path: Path) -> None:
+    from intelligence.server import create_app
+
+    store = IntelligenceStore(tmp_path / "upload.db")
+    store.upsert_operations(
+        [
+            _make_op(
+                950, posto=425, posto_nome="Posto Enseada do Norte", pessoa="181541",
+                data_hora="2026-12-17 21:44:48", litros=86.65, total=571.89, desconto=13.0,
+            )
+        ]
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    client = TestClient(app)
+
+    csv_body = (
+        "data_hora;valor;litros;cpf_frentista;nome_frentista\n"
+        "17/12/2026 21:45:02;584,89;86,65;555.666.777-88;Marcos Silva\n"
+    )
+    resp = client.post(
+        "/audit/attendants/upload-csv",
+        json={"csv_content": csv_body, "default_posto": 425, "rerun_audit": True},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["operacoes_atualizadas"] == 1
+    assert body["matches_por_horario_valor"] == 1
+
+    ranking_resp = client.get("/audit/ranking/attendants")
+    assert ranking_resp.status_code == 200
+    ranking = ranking_resp.json()["ranking"]
+    assert len(ranking) == 1
+    assert ranking[0]["nome_frentista"] == "Marcos Silva"
+    assert ranking[0]["frentista_mascarado"] == "***.666.777-**"

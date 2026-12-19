@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from intelligence.audit_engine import AuditEngine
 from intelligence.config import clean_digits
 from intelligence.storage import IntelligenceStore
+from intelligence.webposto_bridge import enrich_from_webposto_records, parse_csv_text
 
 
 def get_audit_store() -> IntelligenceStore:
@@ -68,6 +69,14 @@ class AttendantEnrichmentItem(BaseModel):
 
 class EnrichAttendantsRequest(BaseModel):
     operacoes: list[AttendantEnrichmentItem] = Field(..., min_length=1, max_length=5000)
+
+
+class UploadWebPostoCsvRequest(BaseModel):
+    csv_content: str = Field(..., min_length=1, description="Conteudo texto do CSV exportado do WebPosto.")
+    default_posto: Optional[int] = Field(default=None, ge=1, description="Posto padrao se o CSV nao tiver coluna posto.")
+    window_minutes: float = Field(default=5.0, ge=0.5, le=60.0)
+    rerun_audit: bool = Field(default=True, description="Re-executa o motor de auditoria apos enriquecer.")
+    lookback_days: int = Field(default=90, ge=1, le=365)
 
 
 class RunAuditRequest(BaseModel):
@@ -242,6 +251,33 @@ def enrich_attendants(
     ]
     updated = store.enrich_operation_attendants(rows)
     return {"status": "ok", "recebidos": len(rows), "operacoes_atualizadas": updated}
+
+
+@audit_router.post("/attendants/upload-csv")
+def upload_webposto_csv(
+    payload: UploadWebPostoCsvRequest,
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """
+    Recebe CSV exportado do WebPosto direto da tela /audit/ui, cruza frentistas
+    por id_operacao ou (posto + horario +/- window_minutes + valor/litros) e
+    atualiza imediatamente alertas e Ranking de Frentistas.
+    """
+    records = parse_csv_text(payload.csv_content)
+    if not records:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV vazio ou sem cabecalho valido.",
+        )
+    result = enrich_from_webposto_records(
+        store,
+        records,
+        default_posto=payload.default_posto,
+        window_minutes=payload.window_minutes,
+    )
+    if payload.rerun_audit:
+        result["audit_rerun"] = AuditEngine(store).run(lookback_days=payload.lookback_days)
+    return {"status": "ok", **result}
 
 
 @audit_router.post("/run")

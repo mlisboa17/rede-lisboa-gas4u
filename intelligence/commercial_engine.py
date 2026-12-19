@@ -29,7 +29,10 @@ class CustomerProfile:
     data_nascimento: Optional[str]
     is_frota: bool
     opt_out: bool
+    bloqueado_anomalia: bool
     total_visitas: int
+    dias_distintos: int
+    semanas_distintas: int
     total_gasto: float
     total_litros: float
     ticket_medio: float
@@ -95,6 +98,20 @@ class CommercialEngine:
                 str(r["id_tx_pessoa"])
                 for r in conn.execute("SELECT id_tx_pessoa FROM customer_privacy WHERE marketing_opt_out = 1").fetchall()
             }
+            # Blindagem anti-contaminacao: le apenas o sinal booleano minimo (IDs com alerta
+            # de alta prioridade aberto/em_analise/confirmado), sem expor detalhes de auditoria.
+            anomaly_blocked_ids = {
+                str(r["id_tx_pessoa"])
+                for r in conn.execute(
+                    """
+                    SELECT DISTINCT id_tx_pessoa
+                    FROM audit_alerts
+                    WHERE id_tx_pessoa IS NOT NULL
+                      AND severity = 'alta'
+                      AND status IN ('aberta', 'em_analise', 'confirmada')
+                    """
+                ).fetchall()
+            }
             customers_map = {
                 str(r["id_tx_pessoa"]): dict(r)
                 for r in conn.execute("SELECT * FROM customers").fetchall()
@@ -134,15 +151,27 @@ class CommercialEngine:
             total_visitas = len(grp)
             ticket_medio = total_gasto / total_visitas if total_visitas else 0.0
 
-            # Receita mensal estimada baseada no periodo ativo do cliente (minimo 30 dias)
-            span_days = max(30, (last_d - first_d).days + 1)
-            receita_mensal = (total_gasto / span_days) * 30.0
+            # Recorrencia real (dias, semanas ISO e meses distintos)
+            unique_days = sorted(set(visit_dates))
+            dias_distintos = len(unique_days)
+            semanas_distintas = len({(d.isocalendar()[0], d.isocalendar()[1]) for d in unique_days})
+            meses_distintos = len({(d.year, d.month) for d in unique_days})
+
+            # Receita mensal estimada conservadora:
+            # - Clientes recorrentes (>= 2 semanas/meses): media mensal do periodo ativo (min 30d)
+            # - Clientes esporadicos (1 unica semana/dia): amortizado ate data de referencia,
+            #   nunca extrapolando acima do gasto real.
+            if semanas_distintas >= self.cfg.vip_min_distinct_weeks or meses_distintos >= 2:
+                span_days = max(30, (last_d - first_d).days + 1)
+                receita_mensal = (total_gasto / span_days) * 30.0
+            else:
+                span_days = max(30, (reference_date - first_d).days + 1)
+                receita_mensal = min(total_gasto, (total_gasto / span_days) * 30.0)
 
             # Ciclo individual: mediana de intervalos entre dias distintos de abastecimento
-            unique_days = sorted(set(visit_dates))
             ciclo_dias: Optional[float] = None
             ciclo_ultrapassado = False
-            if len(unique_days) >= self.cfg.cycle_min_visits:
+            if dias_distintos >= self.cfg.cycle_min_visits:
                 gaps = [(b - a).days for a, b in zip(unique_days, unique_days[1:]) if (b - a).days > 0]
                 if gaps:
                     ciclo_dias = round(float(statistics.median(gaps)), 1)
@@ -161,10 +190,15 @@ class CommercialEngine:
                 if visitas_30d > 0 and (1.0 - (visitas_30d / baseline_mensal)) >= self.cfg.drop_ratio_threshold:
                     queda_freq = True
 
-            # VIP: gasto mensal alto e recorrencia
+            # Blindagem + VIP refinado:
+            # Exige conta sem anomalia de alta prioridade + >= 3 dias distintos em >= 2 semanas/meses
+            bloqueado_anomalia = cid in anomaly_blocked_ids
             visitas_90d = visitas_30d + visitas_60d_prev
             is_vip = (
-                receita_mensal >= self.cfg.vip_min_monthly_spend
+                not bloqueado_anomalia
+                and dias_distintos >= self.cfg.vip_min_distinct_days
+                and (semanas_distintas >= self.cfg.vip_min_distinct_weeks or meses_distintos >= 2)
+                and receita_mensal >= self.cfg.vip_min_monthly_spend
                 and (visitas_90d >= self.cfg.vip_min_visits_90d or total_visitas >= self.cfg.vip_min_visits_90d)
             )
 
@@ -194,7 +228,10 @@ class CommercialEngine:
                     data_nascimento=cinfo.get("data_nascimento"),
                     is_frota=bool(cinfo.get("is_frota")),
                     opt_out=cid in opt_out_ids,
+                    bloqueado_anomalia=bloqueado_anomalia,
                     total_visitas=total_visitas,
+                    dias_distintos=dias_distintos,
+                    semanas_distintas=semanas_distintas,
                     total_gasto=round(total_gasto, 2),
                     total_litros=round(total_litros, 2),
                     ticket_medio=round(ticket_medio, 2),
@@ -234,6 +271,25 @@ class CommercialEngine:
         ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
         conversions = self.track_conversions()
 
+        # Bloqueia automaticamente campanhas pendentes/aprovadas de contas com anomalia alta
+        anomaly_ids = [p.id_tx_pessoa for p in profiles if p.bloqueado_anomalia]
+        blocked_existing_campaigns = 0
+        if anomaly_ids:
+            with self.store.connect() as conn:
+                for i in range(0, len(anomaly_ids), 500):
+                    chunk = anomaly_ids[i : i + 500]
+                    placeholders = ",".join("?" for _ in chunk)
+                    cur = conn.execute(
+                        f"""
+                        UPDATE commercial_campaigns
+                        SET status = 'bloqueada_auditoria'
+                        WHERE status IN ('pendente_aprovacao', 'aprovada')
+                          AND id_tx_pessoa IN ({placeholders})
+                        """,
+                        chunk,
+                    )
+                    blocked_existing_campaigns += cur.rowcount
+
         # Clientes em cooldown (ja tem campanha recente nos ultimos N dias)
         cooldown_cutoff = (
             datetime.combine(ref_date, datetime.min.time()) - timedelta(days=self.cfg.campaign_cooldown_days)
@@ -250,12 +306,17 @@ class CommercialEngine:
         in_cooldown = {str(r["id_tx_pessoa"]) for r in recent_rows}
 
         skipped_opt_out = 0
+        skipped_anomaly = 0
         skipped_cooldown = 0
         skipped_no_phone = 0
         to_insert: list[dict[str, Any]] = []
 
         # Ordena por maior receita mensal em risco primeiro
         for prof in sorted(profiles, key=lambda p: p.receita_mensal_estimada, reverse=True):
+            if prof.bloqueado_anomalia:
+                skipped_anomaly += 1
+                continue
+
             candidate = self._choose_campaign(prof, ref_date)
             if candidate is None:
                 continue
@@ -310,8 +371,11 @@ class CommercialEngine:
         return {
             "data_referencia": ref_date.isoformat(),
             "clientes_analisados": len(profiles),
+            "clientes_elegiveis": len(profiles) - skipped_anomaly,
             "campanhas_enfileiradas": created,
+            "campanhas_bloqueadas_anomalia": blocked_existing_campaigns,
             "por_tipo": dict(by_type),
+            "ignorados_anomalia_auditoria": skipped_anomaly,
             "ignorados_opt_out_lgpd": skipped_opt_out,
             "ignorados_cooldown": skipped_cooldown,
             "ignorados_sem_telefone": skipped_no_phone,
@@ -424,7 +488,9 @@ class CommercialEngine:
     # -- Painel e Consultas Comerciais -----------------------------------------
 
     def get_dashboard(self, *, reference_date: Optional[date] = None) -> dict[str, Any]:
-        ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
+        ref_date, all_profiles = self.build_customer_profiles(reference_date=reference_date)
+        anomalies = [p for p in all_profiles if p.bloqueado_anomalia]
+        profiles = [p for p in all_profiles if not p.bloqueado_anomalia]
         seg_counts = Counter(p.segmento for p in profiles)
 
         inativos_30_plus = [p for p in profiles if p.dias_sem_abastecer >= 30]
@@ -452,6 +518,8 @@ class CommercialEngine:
         return {
             "data_referencia": ref_date.isoformat(),
             "total_clientes": len(profiles),
+            "total_clientes_bruto": len(all_profiles),
+            "contas_excluidas_anomalia": len(anomalies),
             "clientes_com_telefone": sum(1 for p in profiles if p.telefone),
             "clientes_opt_out_lgpd": sum(1 for p in profiles if p.opt_out),
             "por_segmento": {
@@ -492,12 +560,19 @@ class CommercialEngine:
         only_cycle_overdue: bool = False,
         only_frequency_drop: bool = False,
         only_station_migration: bool = False,
+        include_anomalies: bool = False,
+        only_anomalies: bool = False,
         reference_date: Optional[date] = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         _, profiles = self.build_customer_profiles(reference_date=reference_date)
         filtered = []
         for p in profiles:
+            if only_anomalies:
+                if not p.bloqueado_anomalia:
+                    continue
+            elif not include_anomalies and p.bloqueado_anomalia:
+                continue
             if segment and p.segmento != segment:
                 continue
             if only_vip and not p.is_vip:
@@ -518,8 +593,9 @@ class CommercialEngine:
                 "telefone_mascarado": mask_phone(p.telefone),
                 "tem_telefone": bool(p.telefone),
                 "opt_out_lgpd": p.opt_out,
+                "bloqueado_anomalia": p.bloqueado_anomalia,
                 "segmento": p.segmento,
-                "acao_recomendada": p.acao_recomendada,
+                "acao_recomendada": "Excluida por anomalia (nao elegivel)" if p.bloqueado_anomalia else p.acao_recomendada,
                 "is_vip": p.is_vip,
                 "dias_sem_abastecer": p.dias_sem_abastecer,
                 "ciclo_habitual_dias": p.ciclo_habitual_dias,
@@ -527,6 +603,8 @@ class CommercialEngine:
                 "queda_frequencia": p.queda_frequencia,
                 "queda_pct": p.queda_pct,
                 "total_visitas": p.total_visitas,
+                "dias_distintos": p.dias_distintos,
+                "semanas_distintas": p.semanas_distintas,
                 "ticket_medio": p.ticket_medio,
                 "receita_mensal_estimada": p.receita_mensal_estimada,
                 "total_gasto": p.total_gasto,

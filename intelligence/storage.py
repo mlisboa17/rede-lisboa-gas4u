@@ -605,7 +605,15 @@ class IntelligenceStore:
         *,
         sent_at: Optional[str] = None,
     ) -> dict[str, Any]:
-        valid = {"pendente_aprovacao", "aprovada", "enviada", "convertida", "cancelada", "bloqueada_lgpd"}
+        valid = {
+            "pendente_aprovacao",
+            "aprovada",
+            "enviada",
+            "convertida",
+            "cancelada",
+            "bloqueada_lgpd",
+            "bloqueada_auditoria",
+        }
         if new_status not in valid:
             raise ValueError(f"Status de campanha invalido: {new_status}")
         now = utc_now_iso()

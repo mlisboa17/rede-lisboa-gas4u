@@ -216,12 +216,20 @@ def enrich_from_webposto_records(
     }
 
 
+def parse_csv_text(raw_text: str) -> list[dict[str, Any]]:
+    cleaned = raw_text.lstrip("\ufeff")
+    lines = [ln for ln in cleaned.splitlines() if ln.strip()]
+    if not lines:
+        return []
+    first_line = lines[0]
+    delimiter = ";" if first_line.count(";") >= first_line.count(",") else ","
+    reader = csv.DictReader(lines, delimiter=delimiter)
+    return [dict(r) for r in reader]
+
+
 def load_csv_records(csv_path: Path) -> list[dict[str, Any]]:
     raw_text = csv_path.read_text(encoding="utf-8-sig", errors="replace")
-    first_line = raw_text.splitlines()[0] if raw_text else ""
-    delimiter = ";" if first_line.count(";") >= first_line.count(",") else ","
-    reader = csv.DictReader(raw_text.splitlines(), delimiter=delimiter)
-    return [dict(r) for r in reader]
+    return parse_csv_text(raw_text)
 
 
 def main() -> None:

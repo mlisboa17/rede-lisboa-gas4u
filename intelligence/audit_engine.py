@@ -100,6 +100,17 @@ class AuditEngine:
                 "SELECT id_tx_pessoa, litros FROM operations WHERE operacao_tipo = 'CONSUMO' AND litros > 0"
             ).fetchall()
 
+            # Primeira aparicao de cada conta para detectar contas novas em rajadas de turno
+            first_seen_rows = conn.execute(
+                "SELECT id_tx_pessoa, MIN(data_dia) AS first_day FROM operations GROUP BY id_tx_pessoa"
+            ).fetchall()
+
+        first_seen_by_customer = {
+            str(r["id_tx_pessoa"]): date.fromisoformat(r["first_day"])
+            for r in first_seen_rows
+            if r["first_day"]
+        }
+
         liters_by_customer: dict[str, list[float]] = defaultdict(list)
         for r in hist_rows:
             liters_by_customer[str(r["id_tx_pessoa"])].append(float(r["litros"]))
@@ -113,6 +124,7 @@ class AuditEngine:
         alerts_to_save: list[dict[str, Any]] = []
         consumo_ops = [op for op in ops if op["operacao_tipo"] == "CONSUMO"]
 
+        alerts_to_save.extend(self._rule_shift_change_burst(consumo_ops, first_seen_by_customer, fleet_ids))
         alerts_to_save.extend(self._rule_daily_repeats(consumo_ops, fleet_ids))
         alerts_to_save.extend(self._rule_short_intervals_and_impossible_travel(consumo_ops, fleet_ids))
         alerts_to_save.extend(self._rule_attendant_concentration(consumo_ops, data_inicio, data_fim))
@@ -571,6 +583,123 @@ class AuditEngine:
             )
         return alerts
 
+    def _rule_shift_change_burst(
+        self,
+        ops: list[dict[str, Any]],
+        first_seen_by_customer: dict[str, date],
+        fleet_ids: set[str],
+    ) -> list[dict[str, Any]]:
+        """
+        Regra dedicada `RAJADA_FECHAMENTO_TURNO` (alta prioridade):
+        Detecta contas novas (<= shift_burst_new_account_max_days) com multiplos
+        lancamentos de combustiveis distintos em < 3 minutos proximos a virada de turno.
+        """
+        alerts: list[dict[str, Any]] = []
+        max_gap_secs = self.cfg.shift_burst_max_minutes * 60.0
+
+        by_cust_station: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+        for op in ops:
+            cid = str(op["id_tx_pessoa"])
+            if cid in fleet_ids:
+                continue
+            by_cust_station[(cid, int(op["id_posto"]))].append(op)
+
+        for (cid, posto_id), grp in by_cust_station.items():
+            if len(grp) < 2:
+                continue
+            first_seen = first_seen_by_customer.get(cid)
+
+            # Constroi clusters consecutivos dentro de janela de turno com intervalo < 3 min
+            clusters: list[tuple[str, list[dict[str, Any]]]] = []
+            curr_cluster: list[dict[str, Any]] = []
+            curr_window: Optional[str] = None
+            prev_dt: Optional[datetime] = None
+
+            for op in grp:
+                dt = _parse_dt(op["data_hora"])
+                if dt is None:
+                    continue
+                window_label = _match_shift_window(dt, self.cfg.shift_burst_windows)
+                if window_label is None:
+                    if len(curr_cluster) >= 2 and curr_window is not None:
+                        clusters.append((curr_window, curr_cluster))
+                    curr_cluster = []
+                    curr_window = None
+                    prev_dt = None
+                    continue
+
+                if (
+                    curr_cluster
+                    and prev_dt is not None
+                    and window_label == curr_window
+                    and 0 <= (dt - prev_dt).total_seconds() < max_gap_secs
+                ):
+                    curr_cluster.append(op)
+                else:
+                    if len(curr_cluster) >= 2 and curr_window is not None:
+                        clusters.append((curr_window, curr_cluster))
+                    curr_cluster = [op]
+                    curr_window = window_label
+                prev_dt = dt
+
+            if len(curr_cluster) >= 2 and curr_window is not None:
+                clusters.append((curr_window, curr_cluster))
+
+            for window_label, cluster in clusters:
+                op_day = date.fromisoformat(cluster[0]["data_dia"])
+                age_days = (op_day - first_seen).days if first_seen is not None else 0
+                if age_days > self.cfg.shift_burst_new_account_max_days:
+                    continue
+
+                distinct_fuels = {
+                    str(o["id_produto"]) if int(o.get("id_produto") or 0) > 0 else (o.get("produto") or "").strip().lower()
+                    for o in cluster
+                    if int(o.get("id_produto") or 0) > 0 or (o.get("produto") or "").strip()
+                }
+                if len(distinct_fuels) < self.cfg.shift_burst_min_distinct_fuels:
+                    continue
+
+                t_start = _parse_dt(cluster[0]["data_hora"])
+                t_end = _parse_dt(cluster[-1]["data_hora"])
+                dur_secs = round((t_end - t_start).total_seconds(), 1) if (t_start and t_end) else 0.0
+                total_litros = round(sum(float(o["litros"]) for o in cluster), 2)
+                total_valor = round(sum(float(o["total"]) for o in cluster), 2)
+                total_desc = round(sum(float(o["desconto"]) for o in cluster), 2)
+                fuel_names = sorted({o["produto"] for o in cluster if o.get("produto")})
+                frentistas = sorted({o["cpf_frentista"] for o in cluster if o.get("cpf_frentista")})
+
+                alerts.append(
+                    {
+                        "dedup_key": f"RAJADA_FECHAMENTO_TURNO:{cluster[0]['id_operacao']}:{cluster[-1]['id_operacao']}",
+                        "rule_code": "RAJADA_FECHAMENTO_TURNO",
+                        "severity": "alta",
+                        "risk_score": 96,
+                        "id_posto": posto_id,
+                        "posto_nome": cluster[0]["posto_nome"],
+                        "data_referencia": cluster[0]["data_dia"],
+                        "id_tx_pessoa": cid,
+                        "cpf_frentista": frentistas[0] if len(frentistas) == 1 else None,
+                        "summary": (
+                            f"Conta nova ({age_days}d) {cid} disparou rajada de {len(cluster)} abastecimentos "
+                            f"({len(distinct_fuels)} combustiveis: {', '.join(fuel_names)}) em {dur_secs:.0f}s "
+                            f"na janela {window_label} ({total_litros:.1f}L / R$ {total_valor:.2f} / desc. R$ {total_desc:.2f})."
+                        ),
+                        "evidence": {
+                            "idade_conta_dias": age_days,
+                            "janela_turno": window_label,
+                            "duracao_segundos": dur_secs,
+                            "combustiveis_distintos": fuel_names,
+                            "quantidade": len(cluster),
+                            "total_litros": total_litros,
+                            "total_valor": total_valor,
+                            "total_desconto": total_desc,
+                            "min_intervalo_minutos": _min_gap_minutes(cluster),
+                            "operacoes": [_op_brief(o) for o in cluster],
+                        },
+                    }
+                )
+        return alerts
+
     # -- Painel e Rankings -----------------------------------------------------
 
     def get_dashboard(self) -> dict[str, Any]:
@@ -613,6 +742,17 @@ class AuditEngine:
                 "SELECT COUNT(DISTINCT id_tx_pessoa) AS n FROM audit_alerts WHERE rule_code IN ('CPF_REPETIDO_DIA', 'CPF_REPETIDO_FRENTISTA_DIA')"
             ).fetchone()["n"]
 
+            fin_summary, fin_by_posto_mes, fin_by_posto = self._compute_financial_impact(conn)
+
+        ocorrencias_posto = []
+        for r in posto_rows:
+            item = dict(r)
+            p_fin = fin_by_posto.get(item["id_posto"], {})
+            item["total_desconto_rs"] = p_fin.get("total_desconto_rs", 0.0)
+            item["total_valor_rs"] = p_fin.get("total_valor_rs", 0.0)
+            item["operacoes_unicas_alerta"] = p_fin.get("operacoes_unicas", 0)
+            ocorrencias_posto.append(item)
+
         return {
             "aviso_governanca": (
                 "Indicadores de auditoria sinalizam anomalias para verificacao humana "
@@ -630,9 +770,135 @@ class AuditEngine:
             "pendentes_por_severidade": open_by_sev,
             "por_status": by_status,
             "por_regra": by_rule,
-            "ocorrencias_por_posto": [dict(r) for r in posto_rows],
+            "resumo_financeiro": fin_summary,
+            "impacto_financeiro_por_posto_mes": fin_by_posto_mes,
+            "ocorrencias_por_posto": ocorrencias_posto,
             "ranking_frentistas": self.get_attendant_ranking(limit=20),
         }
+
+    def _compute_financial_impact(
+        self, conn: Any
+    ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[int, dict[str, Any]]]:
+        """
+        Calcula o impacto financeiro real em R$ de descontos concedidos em operacoes
+        sinalizadas (excluindo alertas ja justificados), deduplicado por `id_operacao`
+        para nunca contar o mesmo abastecimento duas vezes, agrupado por posto e mes.
+        """
+        alert_rows = conn.execute(
+            """
+            SELECT id_posto, posto_nome, substr(data_referencia, 1, 7) AS mes, evidence_json
+            FROM audit_alerts
+            WHERE status NOT IN ('justificada_frota', 'justificada_outro')
+            """
+        ).fetchall()
+
+        op_ids_all: set[int] = set()
+        alerts_per_posto_mes: Counter[tuple[str, int]] = Counter()
+        posto_names: dict[int, str] = {}
+
+        for row in alert_rows:
+            posto_id = row["id_posto"]
+            mes = row["mes"]
+            if posto_id is not None and mes:
+                alerts_per_posto_mes[(mes, int(posto_id))] += 1
+                if row["posto_nome"]:
+                    posto_names[int(posto_id)] = row["posto_nome"]
+            try:
+                ev = json.loads(row["evidence_json"])
+            except (TypeError, ValueError):
+                ev = {}
+            op_ids_all.update(_extract_alert_op_ids(ev))
+
+        if not op_ids_all:
+            return (
+                {"total_desconto_rs": 0.0, "total_valor_rs": 0.0, "total_litros": 0.0, "operacoes_unicas": 0},
+                [],
+                {},
+            )
+
+        # Consulta operacoes unicas em lotes seguros para limite de parametros SQLite
+        op_id_list = sorted(op_ids_all)
+        ops_data: list[dict[str, Any]] = []
+        chunk_size = 500
+        for i in range(0, len(op_id_list), chunk_size):
+            chunk = op_id_list[i : i + chunk_size]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"""
+                SELECT id_operacao, id_posto, posto_nome, substr(data_dia, 1, 7) AS mes,
+                       desconto, total, litros
+                FROM operations
+                WHERE id_operacao IN ({placeholders})
+                """,
+                chunk,
+            ).fetchall()
+            ops_data.extend(dict(r) for r in rows)
+
+        by_posto_mes: dict[tuple[str, int], dict[str, Any]] = {}
+        by_posto: dict[int, dict[str, Any]] = {}
+        total_desc = 0.0
+        total_val = 0.0
+        total_lit = 0.0
+
+        for op in ops_data:
+            mes = op["mes"]
+            pid = int(op["id_posto"])
+            pnome = posto_names.get(pid) or op["posto_nome"] or str(pid)
+            desc = float(op["desconto"] or 0.0)
+            val = float(op["total"] or 0.0)
+            lit = float(op["litros"] or 0.0)
+
+            total_desc += desc
+            total_val += val
+            total_lit += lit
+
+            bucket = by_posto_mes.setdefault(
+                (mes, pid),
+                {
+                    "mes": mes,
+                    "id_posto": pid,
+                    "posto_nome": pnome,
+                    "qtd_alertas": alerts_per_posto_mes.get((mes, pid), 0),
+                    "operacoes_unicas": 0,
+                    "total_desconto_rs": 0.0,
+                    "total_valor_rs": 0.0,
+                    "total_litros": 0.0,
+                },
+            )
+            bucket["operacoes_unicas"] += 1
+            bucket["total_desconto_rs"] += desc
+            bucket["total_valor_rs"] += val
+            bucket["total_litros"] += lit
+
+            p_bucket = by_posto.setdefault(
+                pid,
+                {"operacoes_unicas": 0, "total_desconto_rs": 0.0, "total_valor_rs": 0.0, "total_litros": 0.0},
+            )
+            p_bucket["operacoes_unicas"] += 1
+            p_bucket["total_desconto_rs"] += desc
+            p_bucket["total_valor_rs"] += val
+            p_bucket["total_litros"] += lit
+
+        fin_list = []
+        for b in by_posto_mes.values():
+            b["total_desconto_rs"] = round(b["total_desconto_rs"], 2)
+            b["total_valor_rs"] = round(b["total_valor_rs"], 2)
+            b["total_litros"] = round(b["total_litros"], 2)
+            fin_list.append(b)
+        fin_list.sort(key=lambda x: (x["mes"], x["total_desconto_rs"]), reverse=True)
+
+        for pb in by_posto.values():
+            pb["total_desconto_rs"] = round(pb["total_desconto_rs"], 2)
+            pb["total_valor_rs"] = round(pb["total_valor_rs"], 2)
+            pb["total_litros"] = round(pb["total_litros"], 2)
+
+        summary = {
+            "total_desconto_rs": round(total_desc, 2),
+            "total_valor_rs": round(total_val, 2),
+            "total_litros": round(total_lit, 2),
+            "operacoes_unicas": len(ops_data),
+        }
+        return summary, fin_list, by_posto
 
     def get_attendant_ranking(self, limit: int = 20) -> list[dict[str, Any]]:
         """Ranking de anomalias por frentista (prioridade de verificacao, CPF mascarado)."""
@@ -771,3 +1037,35 @@ def _build_group_evidence(grp: list[dict[str, Any]], min_gap: Optional[float]) -
         "postos": sorted({int(g["id_posto"]) for g in grp}),
         "operacoes": [_op_brief(g) for g in grp[:15]],
     }
+
+
+def _match_shift_window(dt: datetime, windows: tuple[tuple[str, str, str], ...]) -> Optional[str]:
+    minute_of_day = dt.hour * 60 + dt.minute
+    for start_hhmm, end_hhmm, label in windows:
+        sh, sm = (int(x) for x in start_hhmm.split(":"))
+        eh, em = (int(x) for x in end_hhmm.split(":"))
+        if (sh * 60 + sm) <= minute_of_day <= (eh * 60 + em):
+            return label
+    return None
+
+
+def _extract_alert_op_ids(ev: dict[str, Any]) -> set[int]:
+    ids: set[int] = set()
+    if not isinstance(ev, dict):
+        return ids
+    if isinstance(ev.get("operacoes"), list):
+        for o in ev["operacoes"]:
+            if isinstance(o, dict) and o.get("id_operacao"):
+                ids.add(int(o["id_operacao"]))
+    if isinstance(ev.get("operacao"), dict) and ev["operacao"].get("id_operacao"):
+        ids.add(int(ev["operacao"]["id_operacao"]))
+    for key in ("operacao_1", "operacao_2"):
+        if isinstance(ev.get(key), dict) and ev[key].get("id_operacao"):
+            ids.add(int(ev[key]["id_operacao"]))
+    if isinstance(ev.get("id_operacoes"), list):
+        for x in ev["id_operacoes"]:
+            try:
+                ids.add(int(x))
+            except (TypeError, ValueError):
+                pass
+    return ids
