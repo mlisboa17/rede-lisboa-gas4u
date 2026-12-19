@@ -405,6 +405,8 @@ class WebPostoApiClient:
         all_records: list[dict[str, Any]] = []
         empresas_descobertas: list[dict[str, Any]] = []
         seen_empresa_codes: set[int] = set()
+        covered_mapped_empresas: set[int] = set()
+        tokens_efetivos = 0
         total_funcionarios = 0
 
         try:
@@ -443,6 +445,11 @@ class WebPostoApiClient:
                 except WebPostoApiError:
                     pass
 
+                # Evita consultar duas vezes a mesma rede/empresa quando dois tokens enxergam os mesmos postos
+                mapped_here = {ec for ec, pid in token_empresa_codes.items() if pid is not None}
+                if mapped_here and mapped_here.issubset(covered_mapped_empresas):
+                    continue
+
                 # Se o usuario filtrou um posto especifico e este token so conhece empresas de OUTROS postos, pula
                 target_emp_code: Optional[int] = None
                 if id_posto_filter is not None:
@@ -451,6 +458,9 @@ class WebPostoApiClient:
                         continue
                     if len(matched_emps) == 1:
                         target_emp_code = matched_emps[0]
+
+                covered_mapped_empresas.update(mapped_here)
+                tokens_efetivos += 1
 
                 # 2) Catalogo de funcionarios (codigo -> nome + cpf)
                 func_map: dict[int, dict[str, Optional[str]]] = {}
