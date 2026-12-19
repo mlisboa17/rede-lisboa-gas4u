@@ -658,3 +658,29 @@ def test_enriquecimento_clientes_csv_destrava_campanhas_e_aniversariante(tmp_pat
     assert rerun["campanhas_enfileiradas"] == 3
     assert rerun["por_tipo"].get("ANIVERSARIO") == 1
     assert rerun["por_tipo"].get("INATIVO_30D") == 2
+
+
+def test_plugin_mount_gas4u_preserva_rota_raiz_do_webposto_api(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+    from intelligence.plugin import mount_gas4u
+
+    host_app = FastAPI(title="Fake WebPosto_API")
+
+    @host_app.get("/")
+    def webposto_root() -> dict[str, str]:
+        return {"service": "WebPosto_API"}
+
+    mount_gas4u(host_app, db_path=tmp_path / "plugin.db")
+    client = TestClient(host_app)
+
+    # Nao sobrescreve a rota raiz do WebPosto_API
+    assert client.get("/").json() == {"service": "WebPosto_API"}
+
+    # Portal e telas disponiveis nos endpoints dedicados
+    assert client.get("/gas4u/ui").status_code == 200
+    assert client.get("/audit/ui").status_code == 200
+    assert client.get("/commercial/ui").status_code == 200
+    assert client.get("/briefing/ui").status_code == 200
+    assert client.get("/audit/dashboard").status_code == 200
+    assert client.get("/commercial/dashboard").status_code == 200
+    assert client.get("/briefing/latest").status_code == 200
