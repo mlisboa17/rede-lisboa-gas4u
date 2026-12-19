@@ -1033,6 +1033,22 @@
 
       const ev = selectedAlert.evidence || {};
       let html = '';
+      if (Array.isArray(ev.top3_clientes) && ev.top3_clientes.length) {
+        const fNome = selectedAlert.nome_frentista || ev.nome_frentista || 'Frentista';
+        const fCpf = selectedAlert.cpf_frentista_mascarado || ev.cpf_frentista_mascarado || '';
+        html += `<div style="margin-bottom:10px; font-size:13px;">
+          <strong>👷 Frentista:</strong> <span style="color:#fde68a; font-weight:700;">${fNome}</span> ${fCpf ? `<code>${fCpf}</code>` : ''}
+          • <strong>Abastecimentos:</strong> ${fmtNum(ev.total_abastecimentos)}
+          • <strong>Clientes únicos:</strong> ${fmtNum(ev.clientes_unicos)}
+          • <strong>Concentração Top 3:</strong> <span style="color:#fca5a5; font-weight:700;">${ev.top3_share_pct}%</span>
+        </div>
+        <table style="margin-bottom:14px;"><thead><tr><th>Top Clientes Concentrados</th><th>ID Conta</th><th>Qtd. Abastecimentos</th></tr></thead><tbody>` +
+          ev.top3_clientes.map(tc => `<tr>
+            <td><strong>${tc.cliente_nome || '—'}</strong></td>
+            <td><code>${tc.id_tx_pessoa}</code></td>
+            <td><strong>${fmtNum(tc.qtd)}</strong></td>
+          </tr>`).join('') + '</tbody></table>';
+      }
       const ops = ev.operacoes || (ev.operacao_1 ? [ev.operacao_1, ev.operacao_2] : (ev.operacao ? [ev.operacao] : []));
       if (ev.intervalo_minutos !== undefined) {
         html += `<div style="margin-bottom:8px; color:#fca5a5;"><strong>Intervalo entre operações:</strong> ${ev.intervalo_minutos} min</div>`;

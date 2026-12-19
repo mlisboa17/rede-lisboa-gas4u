@@ -179,6 +179,10 @@ class AuditEngine:
                 severity, score = "alta", max(score, 90)
             posto_id = grp[0]["id_posto"]
             posto_nome = grp[0]["posto_nome"]
+            nome_frent = next((g.get("nome_frentista") for g in grp if g.get("nome_frentista")), None)
+            nome_cust = next((g.get("cliente_nome") for g in grp if g.get("cliente_nome")), None)
+            frent_lbl = f"{nome_frent} ({mask_cpf(cpf_frent)})" if nome_frent else str(mask_cpf(cpf_frent))
+            cust_lbl = f"{nome_cust} (ID {cid})" if nome_cust else cid
             alerts.append(
                 {
                     "dedup_key": f"CPF_REPETIDO_FRENTISTA_DIA:{dia}:{cid}:{cpf_frent}",
@@ -191,8 +195,8 @@ class AuditEngine:
                     "id_tx_pessoa": cid,
                     "cpf_frentista": cpf_frent,
                     "summary": (
-                        f"Cliente {cid} realizou {len(grp)} abastecimentos em {dia} "
-                        f"com o mesmo frentista ({mask_cpf(cpf_frent)})."
+                        f"Cliente {cust_lbl} realizou {len(grp)} abastecimentos em {dia} "
+                        f"com o mesmo frentista {frent_lbl}."
                     ),
                     "evidence": _build_group_evidence(grp, min_gap),
                 }
@@ -321,6 +325,15 @@ class AuditEngine:
             score = 85 if severity == "alta" else 65
             posto_principal = Counter(g["id_posto"] for g in grp).most_common(1)[0][0]
             posto_nome = next((g["posto_nome"] for g in grp if g["id_posto"] == posto_principal), "")
+            nome_frent = next((g.get("nome_frentista") for g in grp if g.get("nome_frentista")), None)
+            frent_lbl = f"{nome_frent} ({mask_cpf(cpf_frent)})" if nome_frent else str(mask_cpf(cpf_frent))
+            cust_name_local: dict[str, str] = {}
+            for g in grp:
+                cid_g = str(g["id_tx_pessoa"])
+                if g.get("cliente_nome") and cid_g not in cust_name_local:
+                    cust_name_local[cid_g] = str(g["cliente_nome"]).strip()
+            top3_ids = {c for c, _ in top3}
+            top3_sample_ops = [_op_brief(g) for g in grp if str(g["id_tx_pessoa"]) in top3_ids][-15:]
             alerts.append(
                 {
                     "dedup_key": f"CONCENTRACAO_FRENTISTA:{data_inicio.isoformat()}:{data_fim.isoformat()}:{cpf_frent}",
@@ -333,15 +346,21 @@ class AuditEngine:
                     "id_tx_pessoa": None,
                     "cpf_frentista": cpf_frent,
                     "summary": (
-                        f"Frentista {mask_cpf(cpf_frent)} concentrou {share * 100:.1f}% "
+                        f"Frentista {frent_lbl} concentrou {share * 100:.1f}% "
                         f"({top3_ops}/{len(grp)}) dos abastecimentos em apenas 3 clientes "
                         f"({len(cust_counts)} clientes unicos)."
                     ),
                     "evidence": {
+                        "nome_frentista": nome_frent,
+                        "cpf_frentista_mascarado": mask_cpf(cpf_frent),
                         "total_abastecimentos": len(grp),
                         "clientes_unicos": len(cust_counts),
                         "top3_share_pct": round(share * 100.0, 2),
-                        "top3_clientes": [{"id_tx_pessoa": c, "qtd": q} for c, q in top3],
+                        "top3_clientes": [
+                            {"id_tx_pessoa": c, "cliente_nome": cust_name_local.get(c, ""), "qtd": q}
+                            for c, q in top3
+                        ],
+                        "operacoes": top3_sample_ops,
                     },
                 }
             )
@@ -372,6 +391,13 @@ class AuditEngine:
             # So alerta se o posto possui mais de 1 frentista registrado na janela
             if ratio >= self.cfg.exclusivity_min_ratio and len(attendants_per_station[posto_id]) >= 2:
                 posto_nome = next((g["posto_nome"] for g in grp if g["id_posto"] == posto_id), "")
+                nome_frent = next(
+                    (g.get("nome_frentista") for g in grp if str(g.get("cpf_frentista")) == top_att and g.get("nome_frentista")),
+                    None,
+                )
+                nome_cust = next((g.get("cliente_nome") for g in grp if g.get("cliente_nome")), None)
+                frent_lbl = f"{nome_frent} ({mask_cpf(top_att)})" if nome_frent else str(mask_cpf(top_att))
+                cust_lbl = f"{nome_cust} (ID {cid})" if nome_cust else cid
                 alerts.append(
                     {
                         "dedup_key": f"EXCLUSIVIDADE_CPF_FRENTISTA:{data_inicio.isoformat()}:{data_fim.isoformat()}:{cid}:{top_att}",
@@ -384,15 +410,17 @@ class AuditEngine:
                         "id_tx_pessoa": cid,
                         "cpf_frentista": top_att,
                         "summary": (
-                            f"Cliente {cid} foi atendido em {top_cnt}/{len(grp)} ({ratio * 100:.0f}%) "
-                            f"das visitas exclusivamente pelo frentista {mask_cpf(top_att)}."
+                            f"Cliente {cust_lbl} foi atendido em {top_cnt}/{len(grp)} ({ratio * 100:.0f}%) "
+                            f"das visitas exclusivamente pelo frentista {frent_lbl}."
                         ),
                         "evidence": {
+                            "nome_frentista": nome_frent,
                             "visitas_totais": len(grp),
                             "visitas_com_frentista": top_cnt,
                             "proporcao_pct": round(ratio * 100.0, 2),
                             "frentistas_no_posto": len(attendants_per_station[posto_id]),
                             "id_operacoes": [g["id_operacao"] for g in grp[-10:]],
+                            "operacoes": [_op_brief(g) for g in grp[-10:]],
                         },
                     }
                 )
@@ -1130,9 +1158,10 @@ class AuditEngine:
             clauses.append(
                 "(CAST(a.id AS TEXT) LIKE ? OR COALESCE(a.id_tx_pessoa, '') LIKE ? "
                 "OR a.summary LIKE ? OR COALESCE(a.posto_nome, '') LIKE ? "
-                "OR COALESCE(c.nome, '') LIKE ?)"
+                "OR COALESCE(c.nome, '') LIKE ? "
+                "OR EXISTS (SELECT 1 FROM operations o WHERE o.cpf_frentista = a.cpf_frentista AND o.nome_frentista LIKE ?))"
             )
-            params.extend([q, q, q, q, q])
+            params.extend([q, q, q, q, q, q])
 
         sql = f"""
         SELECT a.*, c.nome AS cliente_nome_cadastro
@@ -1158,6 +1187,10 @@ class AuditEngine:
                 ev = json.loads(item.pop("evidence_json"))
                 item["evidence"] = ev
                 op_ids_needed.update(_extract_alert_op_ids(ev))
+                if isinstance(ev, dict) and isinstance(ev.get("top3_clientes"), list):
+                    for tc in ev["top3_clientes"]:
+                        if isinstance(tc, dict) and tc.get("id_tx_pessoa"):
+                            person_ids_needed.add(str(tc["id_tx_pessoa"]))
                 if item.get("id_tx_pessoa"):
                     person_ids_needed.add(str(item["id_tx_pessoa"]))
                 if raw_cpf_frent:
@@ -1288,9 +1321,27 @@ class AuditEngine:
 
             nome_frent = (
                 (frentista_name_map.get(str(raw_cpf_frent)) if raw_cpf_frent else None)
+                or (ev.get("nome_frentista") if isinstance(ev, dict) else None)
                 or next((o.get("nome_frentista") for o in hydrated_ops if o.get("nome_frentista")), None)
             )
             item["nome_frentista"] = nome_frent
+
+            # Hidrata top3_clientes e resumo com o nome real do frentista (inclusive alertas antigos)
+            if isinstance(ev, dict):
+                if nome_frent and not ev.get("nome_frentista"):
+                    ev["nome_frentista"] = nome_frent
+                if isinstance(ev.get("top3_clientes"), list):
+                    for tc in ev["top3_clientes"]:
+                        if isinstance(tc, dict) and tc.get("id_tx_pessoa") and not tc.get("cliente_nome"):
+                            tc["cliente_nome"] = customers_name_map.get(str(tc["id_tx_pessoa"]), "")
+
+            cpf_masc = item.get("cpf_frentista_mascarado")
+            if nome_frent and cpf_masc and nome_frent not in (item.get("summary") or ""):
+                item["summary"] = (item.get("summary") or "").replace(
+                    f"({cpf_masc})", f"{nome_frent} ({cpf_masc})"
+                )
+                if nome_frent not in item["summary"]:
+                    item["summary"] = item["summary"].replace(cpf_masc, f"{nome_frent} ({cpf_masc})")
 
             if item.get("id_posto") is not None and not item.get("posto_nome"):
                 item["posto_nome"] = posto_name_map.get(int(item["id_posto"]))
