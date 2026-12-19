@@ -15,6 +15,8 @@
       --audit-bg: rgba(249, 115, 22, 0.12);
       --comm: #10b981;
       --comm-bg: rgba(16, 185, 129, 0.12);
+      --brief: #38bdf8;
+      --brief-bg: rgba(56, 189, 248, 0.12);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -59,6 +61,7 @@
     .card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35); }
     .card.audit:hover { border-color: var(--audit); }
     .card.comm:hover { border-color: var(--comm); }
+    .card.brief:hover { border-color: var(--brief); }
     .icon {
       width: 48px; height: 48px; border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
@@ -66,6 +69,7 @@
     }
     .audit .icon { background: var(--audit-bg); border: 1px solid rgba(249, 115, 22, 0.35); }
     .comm .icon { background: var(--comm-bg); border: 1px solid rgba(16, 185, 129, 0.35); }
+    .brief .icon { background: var(--brief-bg); border: 1px solid rgba(56, 189, 248, 0.35); }
     .card h2 { font-size: 21px; margin-bottom: 10px; }
     .card p { color: var(--muted); font-size: 14px; line-height: 1.55; margin-bottom: 18px; }
     ul { list-style: none; margin-bottom: 22px; }
@@ -73,12 +77,14 @@
     li::before { content: "• "; font-weight: bold; }
     .audit li::before { color: var(--audit); }
     .comm li::before { color: var(--comm); }
+    .brief li::before { color: var(--brief); }
     .cta {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
     }
     .audit .cta { background: var(--audit); color: #0b101b; }
     .comm .cta { background: var(--comm); color: #052e1e; }
+    .brief .cta { background: var(--brief); color: #082f49; }
     .footer {
       text-align: center; margin-top: 28px; color: var(--muted); font-size: 12px;
     }
@@ -123,6 +129,20 @@
           </ul>
         </div>
         <div class="cta">Abrir Painel Comercial →</div>
+      </a>
+
+      <a class="card brief" href="/briefing/ui">
+        <div>
+          <div class="icon">📋</div>
+          <h2>Resumo Executivo Matinal</h2>
+          <p>Visão diária da diretoria: saúde dos 9 postos (alerta de unidades zeradas), rajadas e R$ em descontos + VIPs reais em risco.</p>
+          <ul>
+            <li>Detecção automática de postos sem movimento (7 dias)</li>
+            <li>Texto formatado pronto para copiar no WhatsApp da diretoria</li>
+            <li>Gerado todo dia pela rotina automática às 07h</li>
+          </ul>
+        </div>
+        <div class="cta">Abrir Resumo Matinal →</div>
       </a>
     </div>
 

@@ -29,6 +29,7 @@ from typing import Any, Optional
 
 from gasforyou_client import GasForYouClient
 from intelligence.audit_engine import AuditEngine
+from intelligence.briefing import build_daily_briefing, render_whatsapp_text, save_briefing_files
 from intelligence.commercial_engine import CommercialEngine
 from intelligence.config import DEFAULT_DB_PATH
 from intelligence.storage import IntelligenceStore, utc_now_iso
@@ -45,6 +46,7 @@ async def run_daily_pipeline(
     reference_date: Optional[date] = None,
     only: str = "all",
     include_movimento: bool = True,
+    briefing_dir: Optional[Path] = None,
 ) -> dict[str, Any]:
     started_at = utc_now_iso()
     store = IntelligenceStore(db_path)
@@ -53,7 +55,7 @@ async def run_daily_pipeline(
     if bootstrap_local:
         report["bootstrap_local"] = import_local_seed(store)
 
-    if not skip_sync:
+    if not skip_sync and only != "briefing":
         hoje = reference_date or date.today()
         inicio = hoje - timedelta(days=sync_days)
         async with GasForYouClient() as client:
@@ -75,6 +77,12 @@ async def run_daily_pipeline(
         report["commercial_run"] = commercial_engine.run(reference_date=reference_date)
         report["commercial_dashboard"] = commercial_engine.get_dashboard(reference_date=reference_date)
 
+    if only in ("all", "briefing"):
+        briefing = build_daily_briefing(store, target_date=reference_date)
+        out_dir = briefing_dir or (db_path.parent / "briefings")
+        report["briefing_files"] = save_briefing_files(briefing, out_dir)
+        report["briefing"] = briefing
+
     store.record_pipeline_run(run_type=f"daily_{only}", status="ok", summary=report, started_at=started_at)
     return report
 
@@ -87,8 +95,10 @@ def main() -> None:
     parser.add_argument("--sync-days", type=int, default=7, help="Quantos dias sincronizar da API GAS4YOU.")
     parser.add_argument("--lookback-days", type=int, default=30, help="Janela de dias para o motor de auditoria.")
     parser.add_argument("--reference-date", type=str, default=None, help="Data de referencia YYYY-MM-DD.")
-    parser.add_argument("--only", choices=("all", "audit", "commercial"), default="all")
+    parser.add_argument("--only", choices=("all", "audit", "commercial", "briefing"), default="all")
     parser.add_argument("--no-movimento", action="store_true", help="Nao sincroniza endpoint /movimento.")
+    parser.add_argument("--briefing-dir", type=Path, default=None, help="Pasta para salvar os arquivos de briefing.")
+    parser.add_argument("--print-whatsapp", action="store_true", help="Imprime apenas o resumo matinal pronto para WhatsApp.")
     parser.add_argument("--json-report", type=Path, default=None, help="Salva relatorio consolidado em JSON.")
     args = parser.parse_args()
 
@@ -103,6 +113,7 @@ def main() -> None:
             reference_date=ref_date,
             only=args.only,
             include_movimento=not args.no_movimento,
+            briefing_dir=args.briefing_dir,
         )
     )
 
@@ -110,7 +121,10 @@ def main() -> None:
         args.json_report.parent.mkdir(parents=True, exist_ok=True)
         args.json_report.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.print_whatsapp and "briefing" in report:
+        print(render_whatsapp_text(report["briefing"]))
+    else:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

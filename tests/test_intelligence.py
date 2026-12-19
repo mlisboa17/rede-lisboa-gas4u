@@ -522,3 +522,68 @@ def test_upload_csv_webposto_via_endpoint_atualiza_ranking(tmp_path: Path) -> No
     assert len(ranking) == 1
     assert ranking[0]["nome_frentista"] == "Marcos Silva"
     assert ranking[0]["frentista_mascarado"] == "***.666.777-**"
+
+
+def test_resumo_executivo_matinal_postos_zerados_e_endpoints_briefing(tmp_path: Path) -> None:
+    from intelligence.briefing import build_daily_briefing, render_markdown, render_whatsapp_text, save_briefing_files
+    from intelligence.server import create_app
+
+    store = IntelligenceStore(tmp_path / "brief.db")
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "B_NOVA", "nome": "Rajada Dia", "telefone": "+5581999992001"},
+            {"id_tx_pessoa": "B_VIP", "nome": "Cliente Fiel", "telefone": "+5581999992002"},
+        ]
+    )
+    store.upsert_operations(
+        [
+            # Posto 425 ativo no dia com rajada de turno (<3 min, 2 combustiveis)
+            _make_op(
+                980, posto=425, posto_nome="Posto Enseada do Norte", pessoa="B_NOVA",
+                data_hora="2026-12-18 05:55:10", id_produto=1, produto="Gasolina Comum",
+                litros=60.0, total=400.0, desconto=9.0,
+            ),
+            _make_op(
+                981, posto=425, posto_nome="Posto Enseada do Norte", pessoa="B_NOVA",
+                data_hora="2026-12-18 05:56:00", id_produto=10, produto="Etanol Adit",
+                litros=50.0, total=240.0, desconto=5.0,
+            ),
+            # VIP real em risco no posto 424 (3 dias distintos em 3 semanas, ultimo ha 30d)
+            _make_op(982, posto=424, posto_nome="Casa Caiada", pessoa="B_VIP", data_hora="2026-10-20 10:00:00", total=300.0),
+            _make_op(983, posto=424, posto_nome="Casa Caiada", pessoa="B_VIP", data_hora="2026-11-05 10:00:00", total=300.0),
+            _make_op(984, posto=424, posto_nome="Casa Caiada", pessoa="B_VIP", data_hora="2026-11-18 10:00:00", total=300.0),
+        ]
+    )
+    AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+    CommercialEngine(store).run(reference_date=date(2026, 12, 18))
+
+    stations = {424: "Casa Caiada", 425: "Enseada do Norte", 462: "Doze Matriz"}
+    brief = build_daily_briefing(store, target_date=date(2026, 12, 18), expected_stations=stations)
+
+    assert brief["data_referencia"] == "2026-12-18"
+    assert brief["operacao_rede"]["postos_ativos_no_dia"] == 1
+    zerados_7d_ids = [p["id_posto"] for p in brief["operacao_rede"]["postos_zerados_7d"]]
+    assert 462 in zerados_7d_ids
+    assert brief["auditoria"]["rajadas_turno_no_dia"] == 1
+    assert brief["auditoria"]["desconto_alertas_dia_rs"] == 14.0
+    assert brief["comercial"]["vips_reais_em_risco"] == 1
+    assert brief["comercial"]["contas_excluidas_anomalia"] == 1
+
+    wa = render_whatsapp_text(brief)
+    assert "ALERTA ZERADOS (7 dias)" in wa
+    assert "462" in wa
+    md = render_markdown(brief)
+    assert "# Resumo Executivo Matinal" in md
+
+    saved = save_briefing_files(brief, tmp_path / "briefings")
+    assert Path(saved["latest_md"]).exists()
+    assert Path(saved["latest_wa"]).exists()
+
+    # Endpoints HTTP /briefing/ui e /briefing/latest
+    app = create_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    client = TestClient(app)
+    assert client.get("/briefing/ui").status_code == 200
+    api_resp = client.get("/briefing/latest", params={"target_date": "2026-12-18"})
+    assert api_resp.status_code == 200
+    assert api_resp.json()["briefing"]["auditoria"]["rajadas_turno_no_dia"] == 1

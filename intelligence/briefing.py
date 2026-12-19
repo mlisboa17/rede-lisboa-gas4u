@@ -1,0 +1,406 @@
+"""
+Gerador do Resumo Executivo Matinal (Auditoria + Saude dos 9 Postos + Comercial).
+
+Consolida diariamente em um formato escaneavel (JSON, Markdown, texto pronto para
+WhatsApp da diretoria e HTML):
+- Saude operacional dos 9 postos (alertando unidades zeradas no dia ou nos ultimos 7d)
+- Novas ocorrencias de auditoria (foco em RAJADA_FECHAMENTO_TURNO e severidade alta)
+  com impacto financeiro real em R$ de descontos (deduplicado por id_operacao)
+- Resumo comercial blindado (VIPs reais em risco, ciclo ultrapassado, ROI)
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Optional
+
+from intelligence.audit_engine import AuditEngine, _extract_alert_op_ids
+from intelligence.commercial_engine import CommercialEngine
+from intelligence.config import ROOT_DIR
+from intelligence.storage import IntelligenceStore, utc_now_iso
+
+DEFAULT_STATIONS_CATALOG: dict[int, str] = {
+    424: "Posto Casa Caiada",
+    425: "Posto Enseada do Norte",
+    426: "Posto Doze Filial",
+    427: "Posto Vip Rio Doce",
+    460: "Posto BR Shopping",
+    461: "Posto Avenida",
+    462: "Posto Doze Matriz",
+    463: "Auto Posto Globo",
+    466: "Posto Cidade Patrimonio",
+}
+
+
+def _load_expected_stations(produtos_path: Path = ROOT_DIR / "produtos_gasforyou.json") -> dict[int, str]:
+    if produtos_path.exists():
+        try:
+            data = json.loads(produtos_path.read_text(encoding="utf-8"))
+            postos = data.get("postos") or {}
+            if postos:
+                return {int(k): str(v.get("nome") or k) for k, v in postos.items()}
+        except (ValueError, OSError):
+            pass
+    return dict(DEFAULT_STATIONS_CATALOG)
+
+
+def _fmt_brl(val: float) -> str:
+    s = f"{val:,.2f}"
+    return "R$ " + s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _fmt_int(val: int) -> str:
+    return f"{val:,}".replace(",", ".")
+
+
+def build_daily_briefing(
+    store: IntelligenceStore,
+    *,
+    target_date: Optional[date] = None,
+    expected_stations: Optional[dict[int, str]] = None,
+) -> dict[str, Any]:
+    """Monta o resumo executivo matinal completo para `target_date` (padrao: ultimo dia no banco)."""
+    stations_map = expected_stations if expected_stations is not None else _load_expected_stations()
+
+    with store.connect() as conn:
+        if target_date is None:
+            row_max = conn.execute("SELECT MAX(data_dia) AS max_d FROM operations").fetchone()
+            target_date = date.fromisoformat(row_max["max_d"]) if row_max and row_max["max_d"] else date.today()
+
+        day_str = target_date.isoformat()
+        week_start_str = (target_date - timedelta(days=6)).isoformat()
+        month_prefix = day_str[:7]
+
+        # 1) Saude operacional dos 9 postos (dia alvo e janela de 7 dias)
+        day_ops_rows = conn.execute(
+            """
+            SELECT id_posto, COUNT(*) AS ops, ROUND(SUM(total), 2) AS total_rs,
+                   ROUND(SUM(desconto), 2) AS desconto_rs, ROUND(SUM(litros), 2) AS litros
+            FROM operations
+            WHERE operacao_tipo = 'CONSUMO' AND data_dia = ?
+            GROUP BY id_posto
+            """,
+            (day_str,),
+        ).fetchall()
+        day_ops_map = {int(r["id_posto"]): dict(r) for r in day_ops_rows}
+
+        week_ops_rows = conn.execute(
+            """
+            SELECT id_posto, COUNT(*) AS ops_7d, MAX(data_dia) AS ultimo_dia
+            FROM operations
+            WHERE operacao_tipo = 'CONSUMO' AND data_dia BETWEEN ? AND ?
+            GROUP BY id_posto
+            """,
+            (week_start_str, day_str),
+        ).fetchall()
+        week_ops_map = {int(r["id_posto"]): dict(r) for r in week_ops_rows}
+
+        last_seen_rows = conn.execute(
+            "SELECT id_posto, MAX(data_dia) AS ultimo_dia FROM operations GROUP BY id_posto"
+        ).fetchall()
+        last_seen_map = {int(r["id_posto"]): r["ultimo_dia"] for r in last_seen_rows}
+
+        # 2) Alertas do dia alvo e dos ultimos 7 dias + impacto financeiro deduplicado do dia
+        day_alerts = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT id, rule_code, severity, risk_score, id_posto, posto_nome,
+                       id_tx_pessoa, summary, status, evidence_json
+                FROM audit_alerts
+                WHERE data_referencia = ?
+                  AND status NOT IN ('justificada_frota', 'justificada_outro')
+                ORDER BY risk_score DESC, id DESC
+                """,
+                (day_str,),
+            ).fetchall()
+        ]
+
+        week_alerts_row = conn.execute(
+            """
+            SELECT COUNT(*) AS total_7d,
+                   SUM(CASE WHEN severity = 'alta' THEN 1 ELSE 0 END) AS alta_7d,
+                   SUM(CASE WHEN rule_code = 'RAJADA_FECHAMENTO_TURNO' THEN 1 ELSE 0 END) AS rajadas_7d
+            FROM audit_alerts
+            WHERE data_referencia BETWEEN ? AND ?
+              AND status NOT IN ('justificada_frota', 'justificada_outro')
+            """,
+            (week_start_str, day_str),
+        ).fetchone()
+
+        # Desconto deduplicado nas operacoes com alerta no dia alvo
+        day_op_ids: set[int] = set()
+        for al in day_alerts:
+            try:
+                day_op_ids.update(_extract_alert_op_ids(json.loads(al["evidence_json"])))
+            except (TypeError, ValueError):
+                pass
+
+        day_alert_discount = 0.0
+        day_alert_value = 0.0
+        if day_op_ids:
+            op_list = sorted(day_op_ids)
+            placeholders = ",".join("?" for _ in op_list)
+            row_fin = conn.execute(
+                f"SELECT SUM(desconto) AS d, SUM(total) AS v FROM operations WHERE id_operacao IN ({placeholders})",
+                op_list,
+            ).fetchone()
+            day_alert_discount = round(float(row_fin["d"] or 0.0), 2)
+            day_alert_value = round(float(row_fin["v"] or 0.0), 2)
+
+    # Saude por posto
+    postos_saude: list[dict[str, Any]] = []
+    postos_zerados_dia: list[dict[str, Any]] = []
+    postos_zerados_7d: list[dict[str, Any]] = []
+    for pid, nome in sorted(stations_map.items()):
+        d_info = day_ops_map.get(pid, {})
+        w_info = week_ops_map.get(pid, {})
+        ops_dia = int(d_info.get("ops") or 0)
+        ops_7d = int(w_info.get("ops_7d") or 0)
+        ultimo = last_seen_map.get(pid)
+        item = {
+            "id_posto": pid,
+            "posto_nome": nome,
+            "ops_dia": ops_dia,
+            "total_dia_rs": float(d_info.get("total_rs") or 0.0),
+            "desconto_dia_rs": float(d_info.get("desconto_rs") or 0.0),
+            "ops_7d": ops_7d,
+            "ultimo_movimento": ultimo,
+            "status_operacional": "sem_movimento_7d" if ops_7d == 0 else ("sem_movimento_dia" if ops_dia == 0 else "ativo"),
+        }
+        postos_saude.append(item)
+        if ops_dia == 0:
+            postos_zerados_dia.append(item)
+        if ops_7d == 0:
+            postos_zerados_7d.append(item)
+
+    # Dashboards consolidados dos 2 motores
+    audit_dash = AuditEngine(store).get_dashboard()
+    comm_dash = CommercialEngine(store).get_dashboard(reference_date=target_date)
+
+    # Impacto financeiro do mes corrente por posto
+    mes_financeiro = [
+        r for r in audit_dash.get("impacto_financeiro_por_posto_mes", []) if r.get("mes") == month_prefix
+    ]
+    desconto_mes_atual = round(sum(float(r["total_desconto_rs"]) for r in mes_financeiro), 2)
+
+    day_rajadas = [a for a in day_alerts if a["rule_code"] == "RAJADA_FECHAMENTO_TURNO"]
+    day_high = [a for a in day_alerts if a["severity"] == "alta"]
+
+    return {
+        "gerado_em": utc_now_iso(),
+        "data_referencia": day_str,
+        "mes_referencia": month_prefix,
+        "operacao_rede": {
+            "total_postos_esperados": len(stations_map),
+            "postos_ativos_no_dia": len(stations_map) - len(postos_zerados_dia),
+            "ops_totais_no_dia": sum(p["ops_dia"] for p in postos_saude),
+            "faturamento_dia_rs": round(sum(p["total_dia_rs"] for p in postos_saude), 2),
+            "postos_zerados_no_dia": postos_zerados_dia,
+            "postos_zerados_7d": postos_zerados_7d,
+            "por_posto": postos_saude,
+        },
+        "auditoria": {
+            "alertas_no_dia": len(day_alerts),
+            "alertas_alta_no_dia": len(day_high),
+            "rajadas_turno_no_dia": len(day_rajadas),
+            "desconto_alertas_dia_rs": day_alert_discount,
+            "valor_alertas_dia_rs": day_alert_value,
+            "alertas_7d": int(week_alerts_row["total_7d"] or 0),
+            "alertas_alta_7d": int(week_alerts_row["alta_7d"] or 0),
+            "rajadas_turno_7d": int(week_alerts_row["rajadas_7d"] or 0),
+            "desconto_alertas_mes_rs": desconto_mes_atual,
+            "desconto_alertas_acumulado_rs": audit_dash["resumo_financeiro"]["total_desconto_rs"],
+            "alertas_pendentes_total": audit_dash["alertas_pendentes"],
+            "cobertura_cpf_frentista_pct": audit_dash["cobertura_cpf_frentista_pct"],
+            "top_postos_mes": mes_financeiro[:5],
+            "destaques_do_dia": [
+                {
+                    "id": a["id"],
+                    "id_posto": a["id_posto"],
+                    "posto_nome": a["posto_nome"],
+                    "rule_code": a["rule_code"],
+                    "severity": a["severity"],
+                    "id_tx_pessoa": a["id_tx_pessoa"],
+                    "summary": a["summary"],
+                }
+                for a in day_alerts[:8]
+            ],
+        },
+        "comercial": {
+            "clientes_elegiveis": comm_dash["total_clientes"],
+            "contas_excluidas_anomalia": comm_dash["contas_excluidas_anomalia"],
+            "vips_reais_total": comm_dash["clientes_vip_total"],
+            "vips_reais_em_risco": comm_dash["clientes_vip_em_risco"],
+            "faturamento_mensal_vips_em_risco_rs": comm_dash["faturamento_mensal_vips_em_risco"],
+            "inativos_30d_mais": comm_dash["clientes_inativos_30d_mais"],
+            "ciclo_ultrapassado": comm_dash["clientes_ciclo_ultrapassado"],
+            "queda_frequencia": comm_dash["clientes_queda_frequencia"],
+            "migrando_posto": comm_dash["clientes_migrando_posto"],
+            "campanhas_pendentes": comm_dash["campanhas"]["por_status"].get("pendente_aprovacao", 0),
+            "campanhas_bloqueadas_auditoria": comm_dash["campanhas"]["por_status"].get("bloqueada_auditoria", 0),
+            "clientes_recuperados": comm_dash["campanhas"]["clientes_recuperados"],
+            "receita_recuperada_rs": comm_dash["campanhas"]["receita_gerada_pos_campanha"],
+        },
+    }
+
+
+def render_whatsapp_text(b: dict[str, Any]) -> str:
+    """Gera resumo curto e pronto para colar no WhatsApp da diretoria."""
+    op = b["operacao_rede"]
+    au = b["auditoria"]
+    cm = b["comercial"]
+
+    lines = [
+        f"*RESUMO EXECUTIVO MATINAL — REDE LISBOA ({b['data_referencia']})*",
+        "",
+        "*1. SAUDE OPERACIONAL (9 POSTOS)*",
+        f"- Postos ativos no dia: {op['postos_ativos_no_dia']}/{op['total_postos_esperados']} ({_fmt_int(op['ops_totais_no_dia'])} ops | {_fmt_brl(op['faturamento_dia_rs'])})",
+    ]
+    if op["postos_zerados_7d"]:
+        nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_7d"])
+        lines.append(f"- ALERTA ZERADOS (7 dias): {nomes}")
+    elif op["postos_zerados_dia"]:
+        nomes = ", ".join(f"{p['id_posto']} ({p['posto_nome']})" for p in op["postos_zerados_dia"])
+        lines.append(f"- Sem movimento no dia: {nomes}")
+    else:
+        lines.append("- Todos os 9 postos registraram movimento normalmente.")
+
+    lines.extend(
+        [
+            "",
+            "*2. AUDITORIA & PREVENCAO DE PERDAS*",
+            f"- Dia {b['data_referencia']}: {au['alertas_no_dia']} alertas ({au['alertas_alta_no_dia']} alta | {au['rajadas_turno_no_dia']} rajadas de turno) -> {_fmt_brl(au['desconto_alertas_dia_rs'])} em descontos",
+            f"- Ultimos 7 dias: {au['alertas_7d']} alertas ({au['rajadas_turno_7d']} rajadas de turno)",
+            f"- Mes {b['mes_referencia']}: {_fmt_brl(au['desconto_alertas_mes_rs'])} em descontos concentrados em alertas",
+        ]
+    )
+    if au["top_postos_mes"]:
+        top1 = au["top_postos_mes"][0]
+        lines.append(
+            f"- Maior foco no mes: {top1['id_posto']} {top1['posto_nome']} ({_fmt_brl(top1['total_desconto_rs'])} em {top1['qtd_alertas']} alertas)"
+        )
+
+    lines.extend(
+        [
+            "",
+            "*3. COMERCIAL & RECUPERACAO (BLINDADO)*",
+            f"- VIPs reais em risco: {cm['vips_reais_em_risco']}/{cm['vips_reais_total']} ({_fmt_brl(cm['faturamento_mensal_vips_em_risco_rs'])}/mes)",
+            f"- Ciclo ultrapassado: {cm['ciclo_ultrapassado']} | Queda freq.: {cm['queda_frequencia']} | Inativos 30d+: {_fmt_int(cm['inativos_30d_mais'])}",
+            f"- Fila WhatsApp pendente: {_fmt_int(cm['campanhas_pendentes'])} (excluidas por anomalia: {cm['contas_excluidas_anomalia']} contas)",
+            f"- ROI recuperado: {_fmt_brl(cm['receita_recuperada_rs'])} ({cm['clientes_recuperados']} clientes)",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def render_markdown(b: dict[str, Any]) -> str:
+    """Gera relatorio executivo completo em Markdown."""
+    op = b["operacao_rede"]
+    au = b["auditoria"]
+    cm = b["comercial"]
+
+    lines = [
+        f"# Resumo Executivo Matinal — Rede Lisboa ({b['data_referencia']})",
+        "",
+        f"Gerado em `{b['gerado_em']}` | Mês de referência: `{b['mes_referencia']}`",
+        "",
+        "## 1. Saúde Operacional dos 9 Postos",
+        "",
+        f"- **Postos ativos no dia**: {op['postos_ativos_no_dia']}/{op['total_postos_esperados']}",
+        f"- **Abastecimentos GAS4YOU no dia**: {_fmt_int(op['ops_totais_no_dia'])} ({_fmt_brl(op['faturamento_dia_rs'])})",
+    ]
+    if op["postos_zerados_7d"]:
+        zerados = ", ".join(f"**{p['id_posto']} ({p['posto_nome']})**" for p in op["postos_zerados_7d"])
+        lines.append(f"- **ALERTA — Postos zerados há 7+ dias**: {zerados}")
+
+    lines.extend(
+        [
+            "",
+            "| Posto | Unidade | Ops no Dia | Faturamento Dia | Ops 7d | Último Movimento | Status |",
+            "|---|---|---:|---:|---:|---|---|",
+        ]
+    )
+    for p in op["por_posto"]:
+        lines.append(
+            f"| {p['id_posto']} | {p['posto_nome']} | {p['ops_dia']} | {_fmt_brl(p['total_dia_rs'])} | "
+            f"{p['ops_7d']} | {p['ultimo_movimento'] or '—'} | `{p['status_operacional']}` |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## 2. Auditoria & Prevenção de Perdas",
+            "",
+            f"- **Alertas no dia `{b['data_referencia']}`**: {au['alertas_no_dia']} ({au['alertas_alta_no_dia']} alta prioridade | {au['rajadas_turno_no_dia']} `RAJADA_FECHAMENTO_TURNO`)",
+            f"- **Descontos em alertas no dia**: {_fmt_brl(au['desconto_alertas_dia_rs'])} (sobre {_fmt_brl(au['valor_alertas_dia_rs'])})",
+            f"- **Descontos em alertas no mês `{b['mes_referencia']}`**: {_fmt_brl(au['desconto_alertas_mes_rs'])}",
+            f"- **Descontos em alertas acumulados**: {_fmt_brl(au['desconto_alertas_acumulado_rs'])} | **Pendentes**: {_fmt_int(au['alertas_pendentes_total'])}",
+            f"- **Cobertura `cpf_frentista`**: {au['cobertura_cpf_frentista_pct']}%",
+            "",
+        ]
+    )
+
+    if au["top_postos_mes"]:
+        lines.extend(
+            [
+                f"### Top Postos por Desconto em Alerta ({b['mes_referencia']})",
+                "",
+                "| Posto | Unidade | Alertas | Ops Únicas | Desconto em Alerta | Valor Total |",
+                "|---|---|---:|---:|---:|---:|",
+            ]
+        )
+        for r in au["top_postos_mes"]:
+            lines.append(
+                f"| {r['id_posto']} | {r['posto_nome']} | {r['qtd_alertas']} | {r['operacoes_unicas']} | "
+                f"{_fmt_brl(r['total_desconto_rs'])} | {_fmt_brl(r['total_valor_rs'])} |"
+            )
+        lines.append("")
+
+    if au["destaques_do_dia"]:
+        lines.append(f"### Destaques de Auditoria em `{b['data_referencia']}`")
+        lines.append("")
+        for a in au["destaques_do_dia"]:
+            lines.append(f"- **#{a['id']} [{a['severity'].upper()}] `{a['rule_code']}`** (Posto `{a['id_posto']}`): {a['summary']}")
+        lines.append("")
+
+    lines.extend(
+        [
+            "## 3. Inteligência Comercial & Recuperação (Carteira Blindada)",
+            "",
+            f"- **Clientes elegíveis**: {_fmt_int(cm['clientes_elegiveis'])} *(contas excluídas por anomalia: {cm['contas_excluidas_anomalia']})*",
+            f"- **VIPs reais em risco**: **{cm['vips_reais_em_risco']}/{cm['vips_reais_total']}** ({_fmt_brl(cm['faturamento_mensal_vips_em_risco_rs'])}/mês em risco)",
+            f"- **Sinais de retenção**: {cm['ciclo_ultrapassado']} ciclo ultrapassado | {cm['queda_frequencia']} queda ≥50% | {cm['migrando_posto']} migrando de posto | {_fmt_int(cm['inativos_30d_mais'])} inativos 30d+",
+            f"- **Campanhas WhatsApp**: {_fmt_int(cm['campanhas_pendentes'])} pendentes de aprovação | {cm['campanhas_bloqueadas_auditoria']} bloqueadas por auditoria",
+            f"- **ROI medido**: {_fmt_brl(cm['receita_recuperada_rs'])} recuperados ({cm['clientes_recuperados']} clientes)",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def save_briefing_files(briefing: dict[str, Any], output_dir: Path) -> dict[str, str]:
+    """Salva briefing em JSON, Markdown e TXT WhatsApp (datado + ponteiro latest)."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    day_tag = briefing["data_referencia"]
+
+    json_str = json.dumps(briefing, ensure_ascii=False, indent=2)
+    md_str = render_markdown(briefing)
+    wa_str = render_whatsapp_text(briefing)
+
+    paths = {
+        "json": output_dir / f"briefing_{day_tag}.json",
+        "markdown": output_dir / f"briefing_{day_tag}.md",
+        "whatsapp_txt": output_dir / f"briefing_{day_tag}_whatsapp.txt",
+        "latest_json": output_dir / "latest_briefing.json",
+        "latest_md": output_dir / "latest_briefing.md",
+        "latest_wa": output_dir / "latest_briefing_whatsapp.txt",
+    }
+    paths["json"].write_text(json_str, encoding="utf-8")
+    paths["markdown"].write_text(md_str, encoding="utf-8")
+    paths["whatsapp_txt"].write_text(wa_str, encoding="utf-8")
+    paths["latest_json"].write_text(json_str, encoding="utf-8")
+    paths["latest_md"].write_text(md_str, encoding="utf-8")
+    paths["latest_wa"].write_text(wa_str, encoding="utf-8")
+    return {k: str(v) for k, v in paths.items()}
