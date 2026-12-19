@@ -924,44 +924,71 @@ def test_webposto_api_abastecimentos_sincroniza_nome_frentista_e_pagina(tmp_path
         seen_requests.append(request)
         assert request.headers.get("x-api-key") == "TOKEN_TESTE"
         assert request.url.params.get("chave") == "TOKEN_TESTE"
+        path = request.url.path
         ultimo = request.url.params.get("ultimoCodigo")
+
+        if path.endswith("/EMPRESAS"):
+            return httpx.Response(
+                200,
+                json={
+                    "ultimoCodigo": 74014,
+                    "resultados": [
+                        {"empresaCodigo": 74014, "cnpj": "11.111.111/0001-11", "fantasia": "POSTO AVENIDA"},
+                        {"empresaCodigo": 74015, "cnpj": "22.222.222/0001-22", "fantasia": "POSTO CASA CAIADA"},
+                    ],
+                },
+            )
+        if path.endswith("/FUNCIONARIOS"):
+            return httpx.Response(
+                200,
+                json={
+                    "ultimoCodigo": 302037,
+                    "resultados": [
+                        {"empresaCodigo": 74014, "funcionarioCodigo": 302036, "nome": "JOSE CARLOS", "cpf": "123.456.789-01"},
+                        {"empresaCodigo": 74015, "funcionarioCodigo": 302037, "nome": "ANA PAULA", "cpf": "987.654.321-00"},
+                    ],
+                },
+            )
         if ultimo is None:
             # Pagina 1 (tamanho == page_limit=1 para testar paginacao por ultimoCodigo)
             return httpx.Response(
                 200,
                 json={
+                    "ultimoCodigo": 5001,
                     "resultados": [
                         {
                             "codigo": 5001,
-                            "cnpjEmpresa": "11.111.111/0001-11",
-                            "dataHora": "2026-09-09T01:35:00.000-03:00",
+                            "empresaCodigo": 74014,
+                            "dataHoraAbastecimento": "2026-09-09T01:35:00-03:00",
+                            "dataFiscal": "2026-09-09",
+                            "horaFiscal": "01:35:30",
                             "quantidade": 27.14,
                             "valorTotal": 127.31,
-                            "frentista": {"codigo": 12, "nome": "JOSE CARLOS", "cpf": "123.456.789-01"},
+                            "codigoFrentista": 302036,
                         }
-                    ]
+                    ],
                 },
             )
         if ultimo == "5001":
-            # Pagina 2 (formato plano camelCase + empresaCodigo=1 -> Posto 424)
+            # Pagina 2 (segundo posto resolvido via empresaCodigo -> CNPJ)
             return httpx.Response(
                 200,
                 json={
+                    "ultimoCodigo": 5002,
                     "resultados": [
                         {
                             "codigo": 5002,
-                            "empresaCodigo": 1,
-                            "dataAbastecimento": "2026-09-09",
-                            "horaAbastecimento": "01:54:00",
-                            "litros": 6.26,
-                            "valorBruto": 29.37,
-                            "nomeFrentista": "ANA PAULA",
-                            "cpfFrentista": "98765432100",
+                            "empresaCodigo": 74015,
+                            "dataFiscal": "2026-09-09",
+                            "horaFiscal": "01:54:00",
+                            "quantidade": 6.26,
+                            "valorTotal": 29.37,
+                            "codigoFrentista": 302037,
                         }
-                    ]
+                    ],
                 },
             )
-        return httpx.Response(200, json={"resultados": []})
+        return httpx.Response(200, json={"ultimoCodigo": 5002, "resultados": []})
 
     cfg = WebPostoApiConfig(
         base_url="https://webposto.mock.local",
@@ -969,7 +996,7 @@ def test_webposto_api_abastecimentos_sincroniza_nome_frentista_e_pagina(tmp_path
         abastecimentos_path="/INTEGRACAO/V1/ABASTECIMENTOS",
         auth_mode="both",
         page_limit=1,
-        cnpj_to_posto={"11111111000111": 461},
+        cnpj_to_posto={"11111111000111": 461, "22222222000122": 424},
         empresa_to_posto={1: 424, 6: 461},
         posto_to_empresa={424: 1, 461: 6},
     )
@@ -987,7 +1014,10 @@ def test_webposto_api_abastecimentos_sincroniza_nome_frentista_e_pagina(tmp_path
         )
     )
 
-    assert len(seen_requests) == 3  # pag 1 -> pag 2 (ultimoCodigo=5001) -> pag 3 vazia (ultimoCodigo=5002)
+    abast_reqs = [r for r in seen_requests if r.url.path.endswith("/ABASTECIMENTOS")]
+    assert len(abast_reqs) == 3  # pag 1 -> pag 2 (ultimoCodigo=5001) -> pag 3 vazia (ultimoCodigo=5002)
+    assert res["funcionarios_carregados"] == 2
+    assert len(res["empresas_descobertas"]) == 2
     assert res["registros_recebidos"] == 2
     assert res["matches_por_horario_valor"] == 2
     assert res["operacoes_atualizadas"] == 2

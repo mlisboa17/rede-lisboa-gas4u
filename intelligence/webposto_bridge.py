@@ -206,7 +206,13 @@ def _resolve_posto_id(
     return default_posto
 
 
-def _extract_datetime(raw: dict[str, Any]) -> Optional[datetime]:
+def _extract_datetimes(raw: dict[str, Any]) -> list[datetime]:
+    dts: list[datetime] = []
+
+    def _add(dt_val: Optional[datetime]) -> None:
+        if dt_val is not None and dt_val not in dts:
+            dts.append(dt_val)
+
     direct = _pick(
         raw,
         (
@@ -225,10 +231,17 @@ def _extract_datetime(raw: dict[str, Any]) -> Optional[datetime]:
     )
     hora_sep = _pick(raw, ("hora_abastecimento", "horaabastecimento", "hora"))
     if direct and hora_sep and len(str(direct).strip()) <= 10:
-        dt_comb = _parse_dt(f"{str(direct).strip()} {str(hora_sep).strip()}")
-        if dt_comb:
-            return dt_comb
-    return _parse_dt(direct)
+        _add(_parse_dt(f"{str(direct).strip()} {str(hora_sep).strip()}"))
+    else:
+        _add(_parse_dt(direct))
+
+    # Quality Automacao WebPosto tambem retorna dataFiscal + horaFiscal (horario do caixa/cupom)
+    d_fiscal = _pick(raw, ("datafiscal", "data_fiscal"))
+    h_fiscal = _pick(raw, ("horafiscal", "hora_fiscal"))
+    if d_fiscal and h_fiscal:
+        _add(_parse_dt(f"{str(d_fiscal).strip()} {str(h_fiscal).strip()}"))
+
+    return dts
 
 
 def enrich_from_webposto_records(
@@ -276,21 +289,21 @@ def enrich_from_webposto_records(
             except (TypeError, ValueError):
                 pass
 
-        dt = _extract_datetime(raw)
+        dts = _extract_datetimes(raw)
         id_posto = _resolve_posto_id(
             raw,
             default_posto=default_posto,
             cnpj_to_posto=cnpj_to_posto,
             empresa_to_posto=empresa_to_posto,
         )
-        if dt is None or id_posto is None:
+        if not dts or id_posto is None:
             continue
 
         fuzzy_candidates.append(
             {
                 "id_posto": id_posto,
-                "dt": dt,
-                "dia": dt.strftime("%Y-%m-%d"),
+                "dts": dts,
+                "dias": sorted({d.strftime("%Y-%m-%d") for d in dts}),
                 "valor": _parse_float(
                     _pick(
                         raw,
@@ -318,7 +331,7 @@ def enrich_from_webposto_records(
     fuzzy_matched = 0
 
     if fuzzy_candidates:
-        dias = sorted({c["dia"] for c in fuzzy_candidates})
+        dias = sorted({dia for c in fuzzy_candidates for dia in c["dias"]})
         postos = sorted({c["id_posto"] for c in fuzzy_candidates})
         placeholders_d = ",".join("?" for _ in dias)
         placeholders_p = ",".join("?" for _ in postos)
@@ -343,14 +356,16 @@ def enrich_from_webposto_records(
 
         used_ops: set[int] = {u["id_operacao"] for u in direct_updates}
         for cand in fuzzy_candidates:
-            pool = ops_by_key.get((cand["id_posto"], cand["dia"]), [])
+            pool: list[tuple[datetime, dict[str, Any]]] = []
+            for dia in cand["dias"]:
+                pool.extend(ops_by_key.get((cand["id_posto"], dia), []))
             best_op: Optional[dict[str, Any]] = None
             best_score = float("inf")
 
             for odt, op in pool:
                 if op["id_operacao"] in used_ops:
                     continue
-                dt_min = abs((odt - cand["dt"]).total_seconds()) / 60.0
+                dt_min = min(abs((odt - cdt).total_seconds()) / 60.0 for cdt in cand["dts"])
                 if dt_min > window_minutes:
                     continue
 
@@ -361,13 +376,16 @@ def enrich_from_webposto_records(
                     val_ok = min(diff_bruto, diff_liq) <= value_tolerance
 
                 lit_ok = False
+                lit_diff = 999.0
                 if cand["litros"] > 0 and float(op["litros"]) > 0:
-                    lit_ok = abs(float(op["litros"]) - cand["litros"]) <= liters_tolerance
+                    lit_diff = abs(float(op["litros"]) - cand["litros"])
+                    lit_ok = lit_diff <= liters_tolerance
 
                 if not (val_ok or lit_ok):
                     continue
 
-                score = dt_min
+                # Prioriza match exato de litros + menor diferenca de horario
+                score = dt_min + (0.0 if lit_diff <= 0.05 else 1.5)
                 if score < best_score:
                     best_score = score
                     best_op = op
@@ -422,29 +440,29 @@ async def sync_attendants_from_webposto_api(
     config: Optional[WebPostoApiConfig] = None,
 ) -> dict[str, Any]:
     """
-    Consulta a API de Abastecimentos do WebPosto (`/INTEGRACAO/V1/ABASTECIMENTOS`),
-    cruza automaticamente o nome/CPF do frentista com `operations` e opcionalmente
+    Consulta a API de Integracao do WebPosto (`/EMPRESAS` + `/FUNCIONARIOS` + `/ABASTECIMENTOS`),
+    cruza automaticamente o nome/CPF real do frentista com `operations` e opcionalmente
     re-executa o motor de auditoria.
     """
     cfg = client.config if client is not None else (config or WebPostoApiConfig.from_env())
     hoje = data_final or date.today()
     inicio = data_inicial or (hoje - timedelta(days=7))
-    empresa_codigo = cfg.posto_to_empresa.get(id_posto, id_posto) if id_posto is not None else None
 
     if client is not None:
-        records = await client.fetch_abastecimentos(
+        fetched = await client.fetch_enriched_abastecimentos(
             data_inicial=inicio,
             data_final=hoje,
-            empresa_codigo=empresa_codigo,
+            id_posto_filter=id_posto,
         )
     else:
         async with WebPostoApiClient(cfg) as api_client:
-            records = await api_client.fetch_abastecimentos(
+            fetched = await api_client.fetch_enriched_abastecimentos(
                 data_inicial=inicio,
                 data_final=hoje,
-                empresa_codigo=empresa_codigo,
+                id_posto_filter=id_posto,
             )
 
+    records = fetched["registros"]
     result = enrich_from_webposto_records(
         store,
         records,
@@ -456,6 +474,9 @@ async def sync_attendants_from_webposto_api(
     result["periodo"] = {"inicio": inicio.isoformat(), "fim": hoje.isoformat()}
     result["id_posto_filtro"] = id_posto
     result["fonte"] = f"{cfg.base_url}{cfg.abastecimentos_path}"
+    result["tokens_consultados"] = fetched["tokens_consultados"]
+    result["empresas_descobertas"] = fetched["empresas_descobertas"]
+    result["funcionarios_carregados"] = fetched["funcionarios_carregados"]
 
     if rerun_audit and result["operacoes_atualizadas"] > 0:
         result["audit_rerun"] = AuditEngine(store).run(lookback_days=lookback_days)
