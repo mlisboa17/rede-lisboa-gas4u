@@ -880,3 +880,134 @@ def test_filtros_completos_em_auditoria_comercial_e_briefing(tmp_path: Path) -> 
     assert b_payload["briefing"]["auditoria"]["alertas_no_dia"] >= 1
     assert "POSTO 425" in b_payload["whatsapp_text"]
 
+
+def test_webposto_api_abastecimentos_sincroniza_nome_frentista_e_pagina(tmp_path: Path) -> None:
+    import asyncio
+    import httpx
+    from intelligence.webposto_api_client import WebPostoApiClient, WebPostoApiConfig
+    from intelligence.webposto_bridge import sync_attendants_from_webposto_api
+
+    store = IntelligenceStore(tmp_path / "wp_api.db")
+    # Operacoes GAS4YOU originalmente SEM frentista
+    store.upsert_operations(
+        [
+            _make_op(
+                2481148,
+                posto=461,
+                posto_nome="Posto Avenida",
+                pessoa="9001",
+                cliente_nome="Roberto Souza",
+                data_hora="2026-09-09 01:34:32",
+                produto="Etanol Adit",
+                litros=27.14,
+                total=127.31,
+                desconto=2.73,
+            ),
+            _make_op(
+                2481157,
+                posto=424,
+                posto_nome="Posto Casa Caiada",
+                pessoa="9001",
+                cliente_nome="Roberto Souza",
+                data_hora="2026-09-09 01:53:45",
+                produto="Etanol Adit",
+                litros=6.26,
+                total=29.37,
+                desconto=0.63,
+            ),
+        ]
+    )
+
+    seen_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        assert request.headers.get("x-api-key") == "TOKEN_TESTE"
+        assert request.url.params.get("chave") == "TOKEN_TESTE"
+        ultimo = request.url.params.get("ultimoCodigo")
+        if ultimo is None:
+            # Pagina 1 (tamanho == page_limit=1 para testar paginacao por ultimoCodigo)
+            return httpx.Response(
+                200,
+                json={
+                    "resultados": [
+                        {
+                            "codigo": 5001,
+                            "cnpjEmpresa": "11.111.111/0001-11",
+                            "dataHora": "2026-09-09T01:35:00.000-03:00",
+                            "quantidade": 27.14,
+                            "valorTotal": 127.31,
+                            "frentista": {"codigo": 12, "nome": "JOSE CARLOS", "cpf": "123.456.789-01"},
+                        }
+                    ]
+                },
+            )
+        if ultimo == "5001":
+            # Pagina 2 (formato plano camelCase + empresaCodigo=1 -> Posto 424)
+            return httpx.Response(
+                200,
+                json={
+                    "resultados": [
+                        {
+                            "codigo": 5002,
+                            "empresaCodigo": 1,
+                            "dataAbastecimento": "2026-09-09",
+                            "horaAbastecimento": "01:54:00",
+                            "litros": 6.26,
+                            "valorBruto": 29.37,
+                            "nomeFrentista": "ANA PAULA",
+                            "cpfFrentista": "98765432100",
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(200, json={"resultados": []})
+
+    cfg = WebPostoApiConfig(
+        base_url="https://webposto.mock.local",
+        api_key="TOKEN_TESTE",
+        abastecimentos_path="/INTEGRACAO/V1/ABASTECIMENTOS",
+        auth_mode="both",
+        page_limit=1,
+        cnpj_to_posto={"11111111000111": 461},
+        empresa_to_posto={1: 424, 6: 461},
+        posto_to_empresa={424: 1, 461: 6},
+    )
+    transport = httpx.MockTransport(handler)
+    client = WebPostoApiClient(cfg, transport=transport)
+
+    res = asyncio.run(
+        sync_attendants_from_webposto_api(
+            store,
+            data_inicial=date(2026, 9, 9),
+            data_final=date(2026, 9, 9),
+            rerun_audit=True,
+            lookback_days=30,
+            client=client,
+        )
+    )
+
+    assert len(seen_requests) == 3  # pag 1 -> pag 2 (ultimoCodigo=5001) -> pag 3 vazia (ultimoCodigo=5002)
+    assert res["registros_recebidos"] == 2
+    assert res["matches_por_horario_valor"] == 2
+    assert res["operacoes_atualizadas"] == 2
+
+    # Alertas hidratados ja exibem nome do posto, nome do cliente, hora e nome do frentista da API WebPosto!
+    alerts = AuditEngine(store).list_alerts(rule_code="VIAGEM_IMPOSSIVEL")
+    assert len(alerts) == 1
+    al = alerts[0]
+    assert al["cliente_nome"] == "Roberto Souza"
+    assert al["evidence"]["operacao_1"]["posto_nome"] == "Posto Avenida"
+    assert al["evidence"]["operacao_1"]["nome_frentista"] == "JOSE CARLOS"
+    assert al["evidence"]["operacao_1"]["hora"] == "01:34:32"
+    assert al["evidence"]["operacao_2"]["posto_nome"] == "Posto Casa Caiada"
+    assert al["evidence"]["operacao_2"]["nome_frentista"] == "ANA PAULA"
+    assert al["evidence"]["operacao_2"]["hora"] == "01:53:45"
+
+    # Public status nunca expoe a chave secreta
+    pub = cfg.public_status()
+    assert pub["configurado"] is True
+    assert pub["tem_chave"] is True
+    assert "TOKEN_TESTE" not in str(pub)
+
+

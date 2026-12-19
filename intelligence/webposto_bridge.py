@@ -16,15 +16,21 @@ Uso via CLI:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import csv
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
 from intelligence.audit_engine import AuditEngine
 from intelligence.config import DEFAULT_DB_PATH, clean_digits
 from intelligence.storage import IntelligenceStore
+from intelligence.webposto_api_client import (
+    WebPostoApiClient,
+    WebPostoApiConfig,
+    load_station_lookup_maps,
+)
 
 _DATE_FORMATS = (
     "%Y-%m-%d %H:%M:%S",
@@ -39,9 +45,11 @@ def _parse_dt(val: Any) -> Optional[datetime]:
     s = str(val or "").strip()
     if not s:
         return None
+    # Remove sufixo de milissegundos/fuso horario ISO (ex.: 2026-12-10T06:55:12.000-03:00)
+    clean_s = s.replace("Z", "")
     for fmt in _DATE_FORMATS:
         try:
-            return datetime.strptime(s[:19], fmt)
+            return datetime.strptime(clean_s[:19], fmt)
         except ValueError:
             continue
     return None
@@ -66,9 +74,161 @@ def _parse_float(val: Any) -> float:
 def _pick(row: dict[str, Any], candidates: tuple[str, ...]) -> Any:
     lower_map = {k.strip().lower(): v for k, v in row.items()}
     for c in candidates:
-        if c in lower_map and lower_map[c] not in (None, ""):
-            return lower_map[c]
+        c_low = c.lower()
+        if c_low in lower_map and lower_map[c_low] not in (None, ""):
+            return lower_map[c_low]
     return None
+
+
+def _extract_attendant_fields(raw: dict[str, Any]) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """Extrai (cpf_frentista, nome_frentista, cpf_caixa) de payloads planos ou aninhados do WebPosto."""
+    nested_frent = None
+    for key in ("frentista", "funcionario", "vendedor", "colaborador"):
+        val = _pick(raw, (key,))
+        if isinstance(val, dict):
+            nested_frent = val
+            break
+
+    cpf_frent = clean_digits(
+        _pick(
+            raw,
+            (
+                "cpf_frentista",
+                "cpffrentista",
+                "frentista_cpf",
+                "frentistacpf",
+                "cpf_funcionario",
+                "cpffuncionario",
+                "funcionariocpf",
+            ),
+        )
+        or (nested_frent and _pick(nested_frent, ("cpf", "documento", "cpf_frentista")))
+    )
+
+    nome_frent_raw = (
+        _pick(
+            raw,
+            (
+                "nome_frentista",
+                "nomefrentista",
+                "frentistanome",
+                "frentista_nome",
+                "nome_funcionario",
+                "nomefuncionario",
+                "funcionarionome",
+                "funcionario_nome",
+                "vendedornome",
+                "nomevendedor",
+                "nome_vendedor",
+            ),
+        )
+        or (nested_frent and _pick(nested_frent, ("nome", "nomeCompleto", "razaoSocial", "descricao")))
+    )
+    if nome_frent_raw is None:
+        # Aceita chave plana `frentista` / `funcionario` / `vendedor` apenas se for string (nao dict)
+        flat_name = _pick(raw, ("frentista", "funcionario", "vendedor"))
+        if isinstance(flat_name, str):
+            nome_frent_raw = flat_name
+
+    nome_frent = str(nome_frent_raw or "").strip() or None
+
+    cod_frent = _pick(
+        raw,
+        (
+            "cod_frentista",
+            "id_frentista",
+            "frentistacodigo",
+            "codigofrentista",
+            "frentista_codigo",
+            "funcionariocodigo",
+            "codigofuncionario",
+            "funcionario_codigo",
+            "vendedorcodigo",
+        ),
+    ) or (nested_frent and _pick(nested_frent, ("codigo", "id")))
+
+    if not nome_frent and cod_frent not in (None, ""):
+        nome_frent = f"Frentista #{cod_frent}"
+
+    if not cpf_frent and cod_frent not in (None, ""):
+        cpf_frent = f"WP_COD:{cod_frent}"
+    elif not cpf_frent and nome_frent:
+        cpf_frent = f"WP:{nome_frent.upper()}"
+
+    nested_caixa = _pick(raw, ("caixa", "operador"))
+    cpf_caixa = clean_digits(
+        _pick(raw, ("cpf_caixa", "cpfcaixa", "caixa_cpf", "caixacpf", "operador_cpf", "cpfoperador"))
+        or (isinstance(nested_caixa, dict) and _pick(nested_caixa, ("cpf", "documento")))
+    )
+
+    return cpf_frent, nome_frent, cpf_caixa
+
+
+def _resolve_posto_id(
+    raw: dict[str, Any],
+    *,
+    default_posto: Optional[int],
+    cnpj_to_posto: dict[str, int],
+    empresa_to_posto: dict[int, int],
+) -> Optional[int]:
+    nested_emp = _pick(raw, ("empresa", "filial", "posto"))
+    cnpj_val = _pick(raw, ("cnpj_empresa", "cnpjempresa", "empresacnpj", "empresa_cnpj", "cnpj", "cnpjfilial")) or (
+        isinstance(nested_emp, dict) and _pick(nested_emp, ("cnpj", "documento"))
+    )
+    cnpj_digits = clean_digits(cnpj_val)
+    if cnpj_digits and cnpj_digits in cnpj_to_posto:
+        return cnpj_to_posto[cnpj_digits]
+
+    posto_val = _pick(
+        raw,
+        (
+            "id_posto",
+            "id_posto_webposto",
+            "idposto",
+            "empresacodigo",
+            "empresa_codigo",
+            "codigoempresa",
+            "codigo_empresa",
+            "filialcodigo",
+            "codigofilial",
+            "posto",
+            "filial",
+        ),
+    )
+    if isinstance(posto_val, dict):
+        posto_val = _pick(posto_val, ("codigo", "id"))
+    if posto_val is not None:
+        try:
+            pid = int(str(posto_val).strip())
+            return empresa_to_posto.get(pid, pid)
+        except ValueError:
+            pass
+    return default_posto
+
+
+def _extract_datetime(raw: dict[str, Any]) -> Optional[datetime]:
+    direct = _pick(
+        raw,
+        (
+            "data_hora",
+            "datahora",
+            "data_hora_abastecimento",
+            "datahoraabastecimento",
+            "data_hora_operacao",
+            "datahoraoperacao",
+            "dataabastecimento",
+            "data_abastecimento",
+            "datavenda",
+            "data_venda",
+            "data",
+        ),
+    )
+    hora_sep = _pick(raw, ("hora_abastecimento", "horaabastecimento", "hora"))
+    if direct and hora_sep and len(str(direct).strip()) <= 10:
+        dt_comb = _parse_dt(f"{str(direct).strip()} {str(hora_sep).strip()}")
+        if dt_comb:
+            return dt_comb
+    return _parse_dt(direct)
 
 
 def enrich_from_webposto_records(
@@ -79,31 +239,29 @@ def enrich_from_webposto_records(
     window_minutes: float = 5.0,
     value_tolerance: float = 0.50,
     liters_tolerance: float = 0.25,
+    cnpj_to_posto: Optional[dict[str, int]] = None,
+    empresa_to_posto: Optional[dict[int, int]] = None,
 ) -> dict[str, Any]:
     """
-    Cruza registros do WebPosto com `operations` no SQLite e preenche
-    `cpf_frentista`, `nome_frentista` e `cpf_caixa`.
+    Cruza registros do WebPosto (CSV ou JSON da API `/INTEGRACAO/V1/ABASTECIMENTOS`)
+    com `operations` no SQLite e preenche `cpf_frentista`, `nome_frentista` e `cpf_caixa`.
     """
+    if cnpj_to_posto is None or empresa_to_posto is None:
+        auto_cnpj, auto_emp, _ = load_station_lookup_maps()
+        cnpj_to_posto = auto_cnpj if cnpj_to_posto is None else cnpj_to_posto
+        empresa_to_posto = auto_emp if empresa_to_posto is None else empresa_to_posto
+
     direct_updates: list[dict[str, Any]] = []
     fuzzy_candidates: list[dict[str, Any]] = []
 
     for raw in records:
-        cpf_frent = clean_digits(
-            _pick(raw, ("cpf_frentista", "frentista_cpf", "cpf_funcionario", "cod_frentista", "id_frentista"))
-        )
-        nome_frent = str(
-            _pick(raw, ("nome_frentista", "frentista", "funcionario", "vendedor", "nome_funcionario")) or ""
-        ).strip() or None
-        cpf_caixa = clean_digits(_pick(raw, ("cpf_caixa", "caixa_cpf", "operador_cpf")))
-
+        if not isinstance(raw, dict):
+            continue
+        cpf_frent, nome_frent, cpf_caixa = _extract_attendant_fields(raw)
         if not cpf_frent and not nome_frent and not cpf_caixa:
             continue
 
-        # Se nao houver CPF mas houver nome/codigo, gera identificador estavel para agrupamento
-        if not cpf_frent and nome_frent:
-            cpf_frent = f"WP:{nome_frent.upper()}"
-
-        id_op_raw = _pick(raw, ("id_operacao", "id_operacao_gas4u", "operacao_id"))
+        id_op_raw = _pick(raw, ("id_operacao", "id_operacao_gas4u", "operacao_id", "idoperacaogas4u"))
         if id_op_raw is not None:
             try:
                 direct_updates.append(
@@ -118,9 +276,13 @@ def enrich_from_webposto_records(
             except (TypeError, ValueError):
                 pass
 
-        dt = _parse_dt(_pick(raw, ("data_hora", "data_hora_abastecimento", "data", "data_venda", "hora")))
-        posto_val = _pick(raw, ("id_posto", "id_posto_webposto", "posto", "filial"))
-        id_posto = int(posto_val) if posto_val is not None else default_posto
+        dt = _extract_datetime(raw)
+        id_posto = _resolve_posto_id(
+            raw,
+            default_posto=default_posto,
+            cnpj_to_posto=cnpj_to_posto,
+            empresa_to_posto=empresa_to_posto,
+        )
         if dt is None or id_posto is None:
             continue
 
@@ -129,8 +291,23 @@ def enrich_from_webposto_records(
                 "id_posto": id_posto,
                 "dt": dt,
                 "dia": dt.strftime("%Y-%m-%d"),
-                "valor": _parse_float(_pick(raw, ("total_sem_desconto", "valor_bruto", "valor", "total"))),
-                "litros": _parse_float(_pick(raw, ("litros", "quantidade", "volume"))),
+                "valor": _parse_float(
+                    _pick(
+                        raw,
+                        (
+                            "total_sem_desconto",
+                            "valor_bruto",
+                            "valorbruto",
+                            "valortotal",
+                            "valor_total",
+                            "valor",
+                            "total",
+                        ),
+                    )
+                ),
+                "litros": _parse_float(
+                    _pick(raw, ("litros", "quantidade", "quantidadelitros", "quantidade_litros", "volume"))
+                ),
                 "cpf_frentista": cpf_frent,
                 "nome_frentista": nome_frent,
                 "cpf_caixa": cpf_caixa,
@@ -232,8 +409,64 @@ def load_csv_records(csv_path: Path) -> list[dict[str, Any]]:
     return parse_csv_text(raw_text)
 
 
+async def sync_attendants_from_webposto_api(
+    store: IntelligenceStore,
+    *,
+    data_inicial: Optional[date] = None,
+    data_final: Optional[date] = None,
+    id_posto: Optional[int] = None,
+    window_minutes: float = 5.0,
+    rerun_audit: bool = True,
+    lookback_days: int = 90,
+    client: Optional[WebPostoApiClient] = None,
+    config: Optional[WebPostoApiConfig] = None,
+) -> dict[str, Any]:
+    """
+    Consulta a API de Abastecimentos do WebPosto (`/INTEGRACAO/V1/ABASTECIMENTOS`),
+    cruza automaticamente o nome/CPF do frentista com `operations` e opcionalmente
+    re-executa o motor de auditoria.
+    """
+    cfg = client.config if client is not None else (config or WebPostoApiConfig.from_env())
+    hoje = data_final or date.today()
+    inicio = data_inicial or (hoje - timedelta(days=7))
+    empresa_codigo = cfg.posto_to_empresa.get(id_posto, id_posto) if id_posto is not None else None
+
+    if client is not None:
+        records = await client.fetch_abastecimentos(
+            data_inicial=inicio,
+            data_final=hoje,
+            empresa_codigo=empresa_codigo,
+        )
+    else:
+        async with WebPostoApiClient(cfg) as api_client:
+            records = await api_client.fetch_abastecimentos(
+                data_inicial=inicio,
+                data_final=hoje,
+                empresa_codigo=empresa_codigo,
+            )
+
+    result = enrich_from_webposto_records(
+        store,
+        records,
+        default_posto=id_posto,
+        window_minutes=window_minutes,
+        cnpj_to_posto=cfg.cnpj_to_posto,
+        empresa_to_posto=cfg.empresa_to_posto,
+    )
+    result["periodo"] = {"inicio": inicio.isoformat(), "fim": hoje.isoformat()}
+    result["id_posto_filtro"] = id_posto
+    result["fonte"] = f"{cfg.base_url}{cfg.abastecimentos_path}"
+
+    if rerun_audit and result["operacoes_atualizadas"] > 0:
+        result["audit_rerun"] = AuditEngine(store).run(lookback_days=lookback_days)
+    return result
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Cruza exportacao de abastecimentos do WebPosto com GAS4YOU.")
+    parser = argparse.ArgumentParser(description="Cruza abastecimentos do WebPosto (API, CSV ou JSON) com GAS4YOU.")
+    parser.add_argument("--from-api", action="store_true", help="Busca abastecimentos direto da API do WebPosto (.env).")
+    parser.add_argument("--data-inicial", type=str, default=None, help="Data inicial YYYY-MM-DD (com --from-api).")
+    parser.add_argument("--data-final", type=str, default=None, help="Data final YYYY-MM-DD (com --from-api).")
     parser.add_argument("--csv", type=Path, help="Arquivo CSV exportado do WebPosto.")
     parser.add_argument("--json", type=Path, help="Arquivo JSON de abastecimentos do WebPosto_API.")
     parser.add_argument("--posto", type=int, default=None, help="ID do posto WebPosto (se nao estiver na planilha).")
@@ -242,11 +475,27 @@ def main() -> None:
     parser.add_argument("--rerun-audit", action="store_true", help="Re-executa o motor de auditoria apos enriquecer.")
     args = parser.parse_args()
 
+    store = IntelligenceStore(args.db)
+    if args.from_api:
+        d_ini = date.fromisoformat(args.data_inicial) if args.data_inicial else None
+        d_fim = date.fromisoformat(args.data_final) if args.data_final else None
+        result = asyncio.run(
+            sync_attendants_from_webposto_api(
+                store,
+                data_inicial=d_ini,
+                data_final=d_fim,
+                id_posto=args.posto,
+                window_minutes=args.window_minutes,
+                rerun_audit=args.rerun_audit,
+            )
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+
     if not args.csv and not args.json:
-        raise SystemExit("Informe --csv ou --json.")
+        raise SystemExit("Informe --from-api, --csv ou --json.")
 
     records = load_csv_records(args.csv) if args.csv else json.loads(args.json.read_text(encoding="utf-8"))
-    store = IntelligenceStore(args.db)
     result = enrich_from_webposto_records(
         store,
         records,

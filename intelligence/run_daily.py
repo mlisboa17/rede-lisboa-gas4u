@@ -34,6 +34,8 @@ from intelligence.commercial_engine import CommercialEngine
 from intelligence.config import DEFAULT_DB_PATH
 from intelligence.storage import IntelligenceStore, utc_now_iso
 from intelligence.sync import import_local_seed, sync_from_gasforyou
+from intelligence.webposto_api_client import WebPostoApiConfig, WebPostoApiError
+from intelligence.webposto_bridge import sync_attendants_from_webposto_api
 
 
 async def run_daily_pipeline(
@@ -66,6 +68,18 @@ async def run_daily_pipeline(
                 data_final=hoje,
                 include_movimento=include_movimento,
             )
+        wp_cfg = WebPostoApiConfig.from_env()
+        if wp_cfg.is_configured:
+            try:
+                report["webposto_attendants_sync"] = await sync_attendants_from_webposto_api(
+                    store,
+                    data_inicial=inicio,
+                    data_final=hoje,
+                    rerun_audit=False,
+                    config=wp_cfg,
+                )
+            except WebPostoApiError as exc:
+                report["webposto_attendants_sync"] = {"status": "erro", "detail": str(exc)}
 
     if only in ("all", "audit"):
         audit_engine = AuditEngine(store)

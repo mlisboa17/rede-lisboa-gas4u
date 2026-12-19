@@ -21,7 +21,12 @@ from pydantic import BaseModel, Field
 from intelligence.audit_engine import AuditEngine
 from intelligence.config import clean_digits
 from intelligence.storage import IntelligenceStore
-from intelligence.webposto_bridge import enrich_from_webposto_records, parse_csv_text
+from intelligence.webposto_api_client import WebPostoApiConfig, WebPostoApiError
+from intelligence.webposto_bridge import (
+    enrich_from_webposto_records,
+    parse_csv_text,
+    sync_attendants_from_webposto_api,
+)
 
 
 def get_audit_store() -> IntelligenceStore:
@@ -76,6 +81,15 @@ class UploadWebPostoCsvRequest(BaseModel):
     default_posto: Optional[int] = Field(default=None, ge=1, description="Posto padrao se o CSV nao tiver coluna posto.")
     window_minutes: float = Field(default=5.0, ge=0.5, le=60.0)
     rerun_audit: bool = Field(default=True, description="Re-executa o motor de auditoria apos enriquecer.")
+    lookback_days: int = Field(default=90, ge=1, le=365)
+
+
+class SyncWebPostoApiRequest(BaseModel):
+    data_inicial: Optional[date] = Field(default=None, description="Data inicial YYYY-MM-DD (padrao: 7 dias atras).")
+    data_final: Optional[date] = Field(default=None, description="Data final YYYY-MM-DD (padrao: ultimo dia no banco).")
+    id_posto: Optional[int] = Field(default=None, ge=1, description="Filtra sincronizacao para um posto especifico.")
+    window_minutes: float = Field(default=5.0, ge=0.5, le=60.0)
+    rerun_audit: bool = Field(default=True)
     lookback_days: int = Field(default=90, ge=1, le=365)
 
 
@@ -314,6 +328,43 @@ def upload_webposto_csv(
     )
     if payload.rerun_audit:
         result["audit_rerun"] = AuditEngine(store).run(lookback_days=payload.lookback_days)
+    return {"status": "ok", **result}
+
+
+@audit_router.get("/attendants/webposto-status")
+def webposto_api_status() -> dict[str, Any]:
+    """Retorna se a integracao com a API de Abastecimentos do WebPosto esta configurada (sem expor chaves)."""
+    return WebPostoApiConfig.from_env().public_status()
+
+
+@audit_router.post("/attendants/sync-webposto")
+async def sync_attendants_from_webposto(
+    payload: SyncWebPostoApiRequest = SyncWebPostoApiRequest(),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """
+    Consulta a API de Abastecimentos do WebPosto (`/INTEGRACAO/V1/ABASTECIMENTOS`),
+    cruza automaticamente o nome/CPF do frentista com as operacoes GAS4YOU e
+    atualiza o Ranking de Frentistas e alertas.
+    """
+    d_fim = payload.data_final
+    if d_fim is None:
+        with store.connect() as conn:
+            row_max = conn.execute("SELECT MAX(data_dia) AS max_d FROM operations").fetchone()
+            d_fim = date.fromisoformat(row_max["max_d"]) if row_max and row_max["max_d"] else date.today()
+    try:
+        result = await sync_attendants_from_webposto_api(
+            store,
+            data_inicial=payload.data_inicial,
+            data_final=d_fim,
+            id_posto=payload.id_posto,
+            window_minutes=payload.window_minutes,
+            rerun_audit=payload.rerun_audit,
+            lookback_days=payload.lookback_days,
+        )
+    except WebPostoApiError as exc:
+        http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else status.HTTP_502_BAD_GATEWAY
+        raise HTTPException(status_code=http_code, detail=str(exc)) from exc
     return {"status": "ok", **result}
 
 

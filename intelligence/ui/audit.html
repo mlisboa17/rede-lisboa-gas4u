@@ -227,7 +227,7 @@
     </div>
     <div class="actions">
       <a class="btn" href="/">← Portal</a>
-      <button onclick="openUploadTab()">📤 Subir CSV WebPosto</button>
+      <button onclick="openUploadTab()">🔌 Frentistas (WebPosto API / CSV)</button>
       <button onclick="promptKey()">🔑 Chave API</button>
       <button onclick="exportCsv()">📥 Exportar CSV (Excel)</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
@@ -399,6 +399,26 @@
       </div>
 
       <div id="tabRanking" style="display:none;">
+        <div class="panel" id="webpostoSyncCard" style="background:var(--surface-2); margin-bottom:16px; border-color:#2b4163;">
+          <div class="panel-head" style="margin-bottom:10px;">
+            <div>
+              <h2>🔌 Sincronizar Frentistas direto da API WebPosto (Abastecimentos)</h2>
+              <small id="wpStatusText" style="color:var(--muted);">Verificando configuração da API do WebPosto...</small>
+            </div>
+          </div>
+          <div class="filters" style="margin-bottom:0;">
+            <label class="filter-label" for="wpInicio">De</label>
+            <input type="date" id="wpInicio" />
+            <label class="filter-label" for="wpFim">Até</label>
+            <input type="date" id="wpFim" />
+            <select id="wpPosto">
+              <option value="">Todos os 9 postos</option>
+            </select>
+            <button type="button" class="btn-primary" id="wpSyncBtn" onclick="syncFromWebPostoApi()">🔄 Puxar Frentistas da API WebPosto</button>
+          </div>
+          <div id="wpSyncOk" class="ok-bar"></div>
+        </div>
+
         <div class="dropzone" id="csvDropzone"
              ondragover="event.preventDefault(); this.classList.add('dragover');"
              ondragleave="this.classList.remove('dragover');"
@@ -615,7 +635,53 @@
 
     function openUploadTab() {
       switchTab('ranking');
-      document.getElementById('csvDropzone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('webpostoSyncCard').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function loadWebPostoStatus() {
+      try {
+        const st = await apiFetch('/audit/attendants/webposto-status');
+        const el = document.getElementById('wpStatusText');
+        if (st.configurado) {
+          el.innerHTML = `✅ Conectado a <code>${st.base_url}${st.abastecimentos_path}</code> (${st.tem_chave ? 'com chave' : 'sem chave'} • ${st.postos_mapeados} postos mapeados)`;
+        } else {
+          el.innerHTML = '⚠️ Ainda não configurada: defina <code>WEBPOSTO_API_BASE_URL</code> e <code>WEBPOSTO_API_KEY</code> no arquivo <code>.env</code> para sincronizar automaticamente.';
+        }
+      } catch (e) {}
+    }
+
+    async function syncFromWebPostoApi() {
+      const okBar = document.getElementById('wpSyncOk');
+      const btn = document.getElementById('wpSyncBtn');
+      okBar.style.display = 'block';
+      okBar.textContent = '⏳ Consultando API de Abastecimentos do WebPosto e cruzando frentistas...';
+      btn.disabled = true;
+      try {
+        const ini = document.getElementById('wpInicio').value || null;
+        const fim = document.getElementById('wpFim').value || null;
+        const postoVal = document.getElementById('wpPosto').value;
+        const res = await apiFetch('/audit/attendants/sync-webposto', {
+          method: 'POST',
+          body: JSON.stringify({
+            data_inicial: ini,
+            data_final: fim,
+            id_posto: postoVal ? Number(postoVal) : null,
+            window_minutes: 5.0,
+            rerun_audit: true,
+            lookback_days: 90
+          })
+        });
+        okBar.textContent =
+          `✅ API WebPosto sincronizada (${res.periodo.inicio} a ${res.periodo.fim})! ` +
+          `Abastecimentos recebidos: ${fmtNum(res.registros_recebidos)} | ` +
+          `Matches diretos: ${fmtNum(res.matches_diretos)} | Matches horário/valor: ${fmtNum(res.matches_por_horario_valor)} | ` +
+          `Operações atualizadas com frentista: ${fmtNum(res.operacoes_atualizadas)}.`;
+        await loadAll();
+      } catch (e) {
+        okBar.style.display = 'none';
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function loadDashboard() {
@@ -653,6 +719,13 @@
       populatePostoSelect('fPosto', allPostos);
       populatePostoSelect('finPosto', allPostos);
       populatePostoSelect('rPosto', allPostos);
+      populatePostoSelect('wpPosto', allPostos, 'Todos os 9 postos');
+
+      // Preenche datas padrao para sync WebPosto API se vazias
+      if (maxOpDate && !document.getElementById('wpFim').value) {
+        document.getElementById('wpFim').value = maxOpDate;
+        document.getElementById('wpInicio').value = isoMinusDays(maxOpDate, 6);
+      }
 
       // Posto chart
       const postos = d.ocorrencias_por_posto || [];
@@ -1051,7 +1124,7 @@
 
     async function loadAll() {
       await loadDashboard();
-      await Promise.all([loadAlerts(), loadRanking()]);
+      await Promise.all([loadAlerts(), loadRanking(), loadWebPostoStatus()]);
     }
 
     loadAll();
