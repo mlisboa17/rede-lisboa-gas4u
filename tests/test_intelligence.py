@@ -1104,4 +1104,654 @@ def test_edicao_mensagem_whatsapp_lote_e_limpeza_nome_posto(tmp_path: Path) -> N
     assert len(client.get("/commercial/campaigns", params={"status": "aprovada"}).json()["campanhas"]) == 2
 
 
+def test_analytics_lote_auditoria_e_raiox_360_sem_vazamento(tmp_path: Path) -> None:
+    from fastapi import FastAPI
+    from intelligence.plugin import mount_gas4u
+
+    db_path = tmp_path / "analytics_xray.db"
+    store = IntelligenceStore(db_path)
+    store.upsert_customers(
+        [{"id_tx_pessoa": "X1", "nome": "Pedro RaioX", "telefone": "+5581999998888"}]
+    )
+    store.upsert_operations(
+        [
+            _make_op(
+                1001, posto=425, posto_nome="Posto Enseada do Norte", pessoa="X1",
+                cliente_nome="Pedro RaioX", data_hora="2026-12-10 05:55:00",
+                id_produto=1, produto="Gasolina Comum", litros=30.0, total=180.0, desconto=18.0,
+                cpf_frentista="11122233344", nome_frentista="Marcos Frentista",
+            ),
+            _make_op(
+                1002, posto=425, posto_nome="Posto Enseada do Norte", pessoa="X1",
+                cliente_nome="Pedro RaioX", data_hora="2026-12-10 05:56:00",
+                id_produto=9, produto="Etanol Comum", litros=25.0, total=120.0, desconto=12.0,
+                cpf_frentista="11122233344", nome_frentista="Marcos Frentista",
+            ),
+        ]
+    )
+    AuditEngine(store).run(lookback_days=30)
+
+    app = FastAPI()
+    mount_gas4u(app, db_path=db_path)
+    client = TestClient(app)
+
+    # 1) Analytics: evolucao mensal + mapa de calor (hora 05h)
+    r_an = client.get("/audit/analytics", params={"id_posto": 425})
+    assert r_an.status_code == 200
+    an = r_an.json()
+    assert len(an["evolucao_mensal"]) == 1
+    assert an["evolucao_mensal"][0]["mes"] == "2026-12"
+    assert an["evolucao_mensal"][0]["total_desconto_rs"] == 30.0
+    assert an["mapa_calor"]["pico_hora"] == 5
+
+    # 2) Raio-X 360 Frentista & Cliente (Auditoria)
+    r_xf = client.get("/audit/xray/attendant", params={"nome": "Marcos Frentista"})
+    assert r_xf.status_code == 200
+    xf = r_xf.json()
+    assert xf["total_abastecimentos"] == 2
+    assert xf["total_desconto_rs"] == 30.0
+    assert xf["por_hora"][5] == 2
+
+    r_xc = client.get("/audit/xray/customer/X1")
+    assert r_xc.status_code == 200
+    assert r_xc.json()["cliente_nome"] == "Pedro RaioX"
+    assert len(r_xc.json()["alertas"]) >= 1
+
+    # 3) Raio-X 360 Comercial (NAO pode vazar dados de frentista ou lista de alertas de fraude)
+    r_comm_x = client.get("/commercial/xray/customer/X1", params={"reference_date": "2026-12-18"})
+    assert r_comm_x.status_code == 200
+    cx = r_comm_x.json()
+    assert cx["total_visitas"] == 2
+    assert "alertas" not in cx
+    assert "frentistas" not in cx
+
+    # 4) Resolucao em lote -> atualiza historico de auditorias concluidas e marca frota
+    al_ids = [a["id"] for a in client.get("/audit/alerts").json()["alertas"]]
+    assert len(al_ids) >= 2
+    r_bulk = client.post(
+        "/audit/alerts/bulk-resolve",
+        json={"alert_ids": al_ids, "status": "justificada_frota", "actor": "Marcio", "note": "Frota verificada", "mark_customer_as_fleet": True},
+    )
+    assert r_bulk.status_code == 200
+    assert r_bulk.json()["atualizadas"] == len(al_ids)
+
+    an2 = client.get("/audit/analytics").json()
+    assert an2["historico_resumo"]["justificadas_frota"] == len(al_ids)
+    assert an2["historico_resumo"]["desconto_justificado_rs"] == 30.0
+    assert client.get("/audit/xray/customer/X1").json()["is_frota"] is True
+
+
+def test_copiloto_ia_consolidacao_triagem_gemini_lgpd_e_aprovacao_1_clique(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json as _json
+    import httpx
+    from intelligence.ai_auditor import GeminiAuditClient, GeminiConfig
+    from intelligence.audit_router import get_gemini_client
+
+    store = IntelligenceStore(tmp_path / "ai_audit.db")
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "AI_RAJADA", "cpf": "99988877766", "nome": "Conta Suspeita", "telefone": "+5581987654321"},
+            {"id_tx_pessoa": "AI_GNV", "cpf": "12312312399", "nome": "Motorista App", "telefone": "+5581911112222"},
+        ]
+    )
+    store.upsert_operations(
+        [
+            # Caso 1: conta nova em rajada de fechamento de turno (gera RAJADA + INTERVALO_CURTO + CPF_REPETIDO)
+            _make_op(
+                2001, posto=425, posto_nome="Posto Enseada do Norte", pessoa="AI_RAJADA",
+                cliente_nome="Conta Suspeita", data_hora="2026-12-17 21:44:00",
+                id_produto=1, produto="Gasolina Comum", litros=60.0, total=380.0, desconto=15.0,
+                cpf_frentista="44455566677", nome_frentista="Carlos Operador",
+            ),
+            _make_op(
+                2002, posto=425, posto_nome="Posto Enseada do Norte", pessoa="AI_RAJADA",
+                cliente_nome="Conta Suspeita", data_hora="2026-12-17 21:44:50",
+                id_produto=10, produto="Etanol Aditivado", litros=55.0, total=260.0, desconto=12.0,
+                cpf_frentista="44455566677", nome_frentista="Carlos Operador",
+            ),
+            _make_op(
+                2003, posto=425, posto_nome="Posto Enseada do Norte", pessoa="AI_RAJADA",
+                cliente_nome="Conta Suspeita", data_hora="2026-12-17 21:45:40",
+                id_produto=5, produto="Diesel S10", litros=70.0, total=420.0, desconto=18.0,
+                cpf_frentista="44455566677", nome_frentista="Carlos Operador",
+            ),
+            # Caso 2: motorista de app abastecendo GNV + Gasolina em 2 minutos (falso positivo classico)
+            _make_op(
+                2010, posto=426, posto_nome="Posto Doze Filial", pessoa="AI_GNV",
+                cliente_nome="Motorista App", data_hora="2026-12-17 10:10:00",
+                id_produto=11, produto="GNV", litros=15.0, total=70.0, desconto=2.0,
+                cpf_frentista="88877766655", nome_frentista="Ana Pista",
+            ),
+            _make_op(
+                2011, posto=426, posto_nome="Posto Doze Filial", pessoa="AI_GNV",
+                cliente_nome="Motorista App", data_hora="2026-12-17 10:12:00",
+                id_produto=1, produto="Gasolina Comum", litros=10.0, total=62.0, desconto=1.5,
+                cpf_frentista="88877766655", nome_frentista="Ana Pista",
+            ),
+        ]
+    )
+
+    AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+
+    gemini_calls: list[dict[str, Any]] = []
+
+    def mock_gemini_handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("x-goog-api-key") == "fake-gemini-key"
+        body = _json.loads(request.content.decode("utf-8"))
+        prompt_str = body["contents"][0]["parts"][0]["text"]
+        # LGPD: nenhum CPF bruto ou telefone pode vazar para a API Gemini!
+        for secret_pii in ("99988877766", "12312312399", "44455566677", "88877766655", "987654321", "911112222"):
+            assert secret_pii not in prompt_str
+        gemini_calls.append(body)
+
+        ai_payload = {
+            "cases": [
+                {
+                    "case_key": "cliente:AI_RAJADA",
+                    "verdict": "confirmada",
+                    "hypothesis": "fraude_rajada_turno",
+                    "confidence": 94,
+                    "priority": "critica",
+                    "summary": "Forte indicio de rajada de fechamento de turno com 3 combustiveis distintos em 100s.",
+                    "rationale": "Conta nova com Gasolina, Etanol e Diesel lancados em sequencia as 21:44 no Posto 425.",
+                    "recommended_action": "Conferir CFTV da pista do Posto 425 em 2026-12-17 entre 21:43 e 21:47.",
+                    "suggested_note": "Rajada de fechamento de turno confirmada apos revisao (Posto 425, 21:44-21:45).",
+                    "mark_as_fleet": False,
+                    "evidence_highlights": ["3 combustiveis incompativeis em < 2 min", "Desconto total R$ 45,00"],
+                },
+                {
+                    "case_key": "cliente:AI_GNV",
+                    "verdict": "justificada_frota",
+                    "hypothesis": "abastecimento_combinado_gnv",
+                    "confidence": 91,
+                    "priority": "baixa",
+                    "summary": "Padrao compativel com abastecimento combinado de GNV + Gasolina em horario comercial.",
+                    "rationale": "Operacoes de GNV e Gasolina com 2 min de diferenca as 10:10, baixo impacto (R$ 3,50).",
+                    "recommended_action": "Aprovar como frota/motorista de app para evitar falsos positivos.",
+                    "suggested_note": "Abastecimento combinado GNV + Gasolina (motorista app/frota).",
+                    "mark_as_fleet": True,
+                    "evidence_highlights": ["GNV + Gasolina em horario comercial", "Impacto R$ 3,50"],
+                },
+            ]
+        }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": _json.dumps(ai_payload)}]}}]},
+        )
+
+    mock_http = httpx.AsyncClient(transport=httpx.MockTransport(mock_gemini_handler))
+    mock_gemini = GeminiAuditClient(
+        config=GeminiConfig(api_key="fake-gemini-key", model="gemini-2.5-flash"),
+        http_client=mock_http,
+    )
+
+    app = create_audit_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    app.dependency_overrides[get_gemini_client] = lambda: mock_gemini
+    client = TestClient(app)
+
+    # 1) Consolidacao gratuita agrupa todos os alertas em 2 casos (com desconto deduplicado exato)
+    r_cons = client.post("/audit/ai/consolidate")
+    assert r_cons.status_code == 200
+    cons = r_cons.json()
+    assert cons["alertas_abertos_total"] >= 5
+    assert cons["casos_consolidados"] == 2
+    assert cons["desconto_total_rs"] == 48.5  # 15+12+18 + 2+1.5
+    assert cons["reducao_fila_pct"] > 0
+
+    # 2) Triagem em lote via Gemini -> grava pareceres SEM alterar status dos alertas originais!
+    r_tri = client.post("/audit/ai/triage", json={"limit": 10, "batch_size": 5})
+    assert r_tri.status_code == 200
+    tri = r_tri.json()
+    assert tri["casos_analisados"] == 2
+    assert len(gemini_calls) == 1
+    assert tri["por_veredito"]["confirmada"] == 1
+    assert tri["por_veredito"]["justificada_frota"] == 1
+
+    # Todos os alertas continuam abertos ate o humano clicar em Aprovar!
+    open_before = client.get("/audit/alerts", params={"status": "aberta"}).json()["total"]
+    assert open_before == cons["alertas_abertos_total"]
+
+    # 3) Idempotencia: rodar triagem novamente com only_pending=True nao chama Gemini de novo!
+    r_tri2 = client.post("/audit/ai/triage", json={"limit": 10, "only_pending": True})
+    assert r_tri2.status_code == 200
+    assert r_tri2.json()["casos_analisados"] == 0
+    assert len(gemini_calls) == 1
+
+    # 4) Detalhe do dossie inclui perfil comportamental e operacoes
+    r_det = client.get("/audit/ai/cases/cliente:AI_RAJADA")
+    assert r_det.status_code == 200
+    det = r_det.json()
+    assert det["ai_verdict"] == "confirmada"
+    assert det["ai_confidence"] == 94
+    assert det["total_desconto_rs"] == 45.0
+    assert len(det["operacoes_amostra"]) == 3
+
+    # 5) Aprovacao em 1 clique no caso AI_GNV -> fecha alertas + marca is_frota=1
+    r_app = client.post("/audit/ai/cases/cliente:AI_GNV/apply", json={"actor": "Marcio"})
+    assert r_app.status_code == 200
+    assert r_app.json()["novo_status_alertas"] == "justificada_frota"
+    assert r_app.json()["alertas_atualizados"] >= 1
+    assert r_app.json()["marcado_como_frota"] is True
+    with store.connect() as conn:
+        assert conn.execute("SELECT is_frota FROM customers WHERE id_tx_pessoa = 'AI_GNV'").fetchone()["is_frota"] == 1
+
+    # 6) Aprovacao em lote no caso AI_RAJADA -> confirma TODOS os alertas da rajada de uma vez!
+    r_bulk = client.post(
+        "/audit/ai/cases/bulk-apply",
+        json={"case_keys": ["cliente:AI_RAJADA"], "actor": "Marcio"},
+    )
+    assert r_bulk.status_code == 200
+    assert r_bulk.json()["casos_aprovados"] == 1
+    assert r_bulk.json()["alertas_atualizados"] >= 4
+    assert client.get("/audit/alerts", params={"status": "aberta"}).json()["total"] == 0
+
+    # Verifica trilha historica oficial em audit_history
+    with store.connect() as conn:
+        hist = conn.execute("SELECT actor, new_status, note FROM audit_history").fetchall()
+    assert len(hist) == cons["alertas_abertos_total"]
+    assert any("[IA gemini-2.5-flash]" in (h["note"] or "") for h in hist)
+
+
+def test_copiloto_ia_sem_chave_gemini_retorna_erro_claro_mas_consolidacao_funciona(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from intelligence.ai_auditor import GeminiAuditClient, GeminiConfig
+    from intelligence.audit_router import get_gemini_client
+
+    store = IntelligenceStore(tmp_path / "ai_nokey.db")
+    store.upsert_operations(
+        [
+            _make_op(3001, posto=425, pessoa="NOKEY1", data_hora="2026-12-17 10:00:00", desconto=5.0),
+            _make_op(3002, posto=425, pessoa="NOKEY1", data_hora="2026-12-17 10:02:00", desconto=5.0),
+        ]
+    )
+    AuditEngine(store).run(lookback_days=30)
+
+    app = create_audit_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    app.dependency_overrides[get_gemini_client] = lambda: GeminiAuditClient(config=GeminiConfig(api_key=""))
+    client = TestClient(app)
+
+    st = client.get("/audit/ai/status").json()
+    assert st["ia"]["configurado"] is False
+
+    # Consolidacao e listagem continuam funcionando mesmo sem chave Gemini
+    cases = client.get("/audit/ai/cases").json()
+    assert cases["total"] == 1
+    assert cases["casos"][0]["case_key"] == "cliente:NOKEY1"
+
+    # Rodar triagem sem chave retorna 400 claro instruindo a configurar GEMINI_API_KEY
+    r_tri = client.post("/audit/ai/triage", json={"limit": 5})
+    assert r_tri.status_code == 400
+    assert "GEMINI_API_KEY" in r_tri.json()["detail"]
+
+
+def test_chat_copiloto_e_parecer_ia_no_briefing_matinal(tmp_path: Path) -> None:
+    import json as _json
+    import httpx
+    from intelligence.ai_auditor import GeminiAuditClient, GeminiConfig
+    from intelligence.audit_router import get_gemini_client
+    from intelligence.server import create_app
+
+    store = IntelligenceStore(tmp_path / "ai_chat_brief.db")
+    store.upsert_customers(
+        [{"id_tx_pessoa": "554433", "cpf": "77788899900", "nome": "Cliente Critico", "telefone": "+5581977776666"}]
+    )
+    store.upsert_operations(
+        [
+            _make_op(
+                4001, posto=425, posto_nome="Posto Enseada do Norte", pessoa="554433",
+                cliente_nome="Cliente Critico", data_hora="2026-12-18 21:44:10",
+                id_produto=1, produto="Gasolina Comum", litros=50.0, total=310.0, desconto=14.0,
+                cpf_frentista="12345678909", nome_frentista="Joao Pista",
+            ),
+            _make_op(
+                4002, posto=425, posto_nome="Posto Enseada do Norte", pessoa="554433",
+                cliente_nome="Cliente Critico", data_hora="2026-12-18 21:45:00",
+                id_produto=10, produto="Etanol Adit", litros=45.0, total=220.0, desconto=11.0,
+                cpf_frentista="12345678909", nome_frentista="Joao Pista",
+            ),
+        ]
+    )
+    AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+
+    def mock_handler(request: httpx.Request) -> httpx.Response:
+        body = _json.loads(request.content.decode("utf-8"))
+        user_txt = body["contents"][-1]["parts"][0]["text"]
+        # LGPD: nenhum CPF ou telefone bruto pode aparecer no prompt
+        for pii in ("77788899900", "12345678909", "977776666"):
+            assert pii not in user_txt
+
+        # Se for chamada com responseSchema (briefing), devolve JSON estruturado; senao texto de chat
+        gen_cfg = body.get("generationConfig") or {}
+        if gen_cfg.get("responseMimeType") == "application/json":
+            brief_ai = {
+                "manchete": "Posto 425 concentra rajada de turno de R$ 25,00 para conferência prioritária.",
+                "diagnostico_executivo": "Houve rajada de 2 combustíveis distintos em 50s no fechamento da noite.",
+                "top_acoes_hoje": ["Conferir CFTV do Posto 425 em 2026-12-18 às 21:44 (cliente:554433)."],
+                "resumo_whatsapp": "• 🎯 Prioridade 1: Posto 425 — conferir rajada às 21:44 (R$ 25,00 em desconto).",
+            }
+            return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": _json.dumps(brief_ai)}]}}]})
+
+        # Confirma que mencionar o ID 554433 injetou o dossie especifico no contexto
+        assert "dossies_citados_na_pergunta" in user_txt
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": (
+                                        "O caso `cliente:554433` no Posto 425 soma **R$ 25,00** em descontos "
+                                        "em rajada às 21:44. Recomenda-se conferir CFTV."
+                                    )
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    mock_gemini = GeminiAuditClient(
+        config=GeminiConfig(api_key="fake-gemini-key", model="gemini-2.5-flash"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(mock_handler)),
+    )
+
+    app = create_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    app.dependency_overrides[get_gemini_client] = lambda: mock_gemini
+    client = TestClient(app)
+
+    # 1) Chat Copiloto com enriquecimento automatico por ID citado
+    r_chat = client.post(
+        "/audit/ai/chat",
+        json={"question": "Me explica o caso 554433 no Posto 425", "id_posto": 425},
+    )
+    assert r_chat.status_code == 200
+    chat = r_chat.json()
+    assert "cliente:554433" in chat["resposta"]
+    assert "cliente:554433" in chat["casos_referenciados"]
+
+    # 2) Parecer Investigativo IA no Briefing Matinal + injecao no WhatsApp e Markdown
+    r_brief = client.post("/briefing/ai-summary", params={"target_date": "2026-12-18"})
+    assert r_brief.status_code == 200
+    br = r_brief.json()
+    assert "Posto 425" in br["narrativa_ia"]["manchete"]
+    assert "PARECER INVESTIGATIVO DA IA" in br["whatsapp_text"]
+    assert "Parecer Investigativo da IA" in br["markdown"]
+    assert br["briefing"]["auditoria_ia"]["narrativa_ia"]["manchete"] == br["narrativa_ia"]["manchete"]
+
+
+def test_travas_antifraude_webposto_mesmos_frentistas_e_divergencia(tmp_path: Path) -> None:
+    import json as _json
+    import httpx
+    from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, GeminiConfig
+    from intelligence.webposto_bridge import enrich_from_webposto_records
+
+    store = IntelligenceStore(tmp_path / "guardrails.db")
+    ops = [
+        # 3 frentistas diferentes no posto 426 para habilitar regra de concentracao
+        _make_op(5001, posto=426, pessoa="OUTRO1", data_hora="2026-12-10 09:00:00", cpf_frentista="11111111111", nome_frentista="Frentista A"),
+        _make_op(5002, posto=426, pessoa="OUTRO2", data_hora="2026-12-10 10:00:00", cpf_frentista="22222222222", nome_frentista="Frentista B"),
+        _make_op(5003, posto=426, pessoa="OUTRO3", data_hora="2026-12-10 11:00:00", cpf_frentista="33333333333", nome_frentista="Frentista C"),
+        # Caso A: SEM comprovacao WebPosto (Posto 425 sem frentista)
+        _make_op(5010, posto=425, pessoa="SEM_WP", data_hora="2026-12-15 10:00:00", litros=20.0, total=130.0, desconto=4.0),
+        _make_op(5011, posto=425, pessoa="SEM_WP", data_hora="2026-12-15 10:02:00", litros=22.0, total=140.0, desconto=4.5),
+        # Caso B: MESMO frentista (100% com Frentista A em posto com 3 frentistas!) -> NAO pode virar frota!
+        _make_op(5020, posto=426, pessoa="MESMO_FRENT", data_hora="2026-12-15 12:00:00", litros=25.0, total=150.0, desconto=5.0, cpf_frentista="11111111111", nome_frentista="Frentista A"),
+        _make_op(5021, posto=426, pessoa="MESMO_FRENT", data_hora="2026-12-15 12:03:00", litros=25.0, total=150.0, desconto=5.0, cpf_frentista="11111111111", nome_frentista="Frentista A"),
+        _make_op(5022, posto=426, pessoa="MESMO_FRENT", data_hora="2026-12-16 14:00:00", litros=25.0, total=150.0, desconto=5.0, cpf_frentista="11111111111", nome_frentista="Frentista A"),
+        # Caso C: Divergencia financeira GAS4YOU (desconto R$ 20) x WebPosto (desconto R$ 0)
+        _make_op(5030, posto=426, pessoa="DIV_WP", data_hora="2026-12-16 15:00:00", litros=50.0, total=300.0, desconto=20.0),
+    ]
+    store.upsert_operations(ops)
+
+    # Cruza Caso C com WebPosto com mesmos litros (50L) mas desconto = 0 no WebPosto -> divergencia R$ 20!
+    enrich_from_webposto_records(
+        store,
+        [
+            {
+                "data_hora": "16/12/2026 15:00:20",
+                "valor": "320,00",
+                "litros": "50,00",
+                "desconto": "0,00",
+                "cpf_frentista": "222.222.222-22",
+                "nome_frentista": "Frentista B",
+            }
+        ],
+        default_posto=426,
+    )
+
+    ares = AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+    assert ares["por_regra"].get("DIVERGENCIA_WEBPOSTO") == 1
+
+    # Mock do Gemini tentando ingenuamente classificar TODOS os 3 casos como `justificada_frota`!
+    def naive_gemini_handler(request: httpx.Request) -> httpx.Response:
+        body = _json.loads(request.content.decode("utf-8"))
+        user_txt = body["contents"][0]["parts"][0]["text"]
+        # Confirma que o dossie enviado ja contem analise_convergencia e conciliacao_webposto
+        assert "analise_convergencia" in user_txt
+        assert "conciliacao_webposto" in user_txt
+        payload = {
+            "cases": [
+                {
+                    "case_key": ck,
+                    "verdict": "justificada_frota",
+                    "hypothesis": "frota_ou_app_legitimo",
+                    "confidence": 90,
+                    "priority": "baixa",
+                    "summary": "Parece frota.",
+                    "rationale": "Parece frota.",
+                    "recommended_action": "Aprovar frota.",
+                    "suggested_note": "Frota.",
+                    "mark_as_fleet": True,
+                    "evidence_highlights": ["Teste"],
+                }
+                for ck in ("cliente:SEM_WP", "cliente:MESMO_FRENT", "cliente:DIV_WP")
+            ]
+        }
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": _json.dumps(payload)}]}}]})
+
+    mock_gemini = GeminiAuditClient(
+        config=GeminiConfig(api_key="fake-key", model="gemini-3.5-flash-lite"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(naive_gemini_handler)),
+    )
+
+    import asyncio
+
+    orch = AuditAIOrchestrator(store, gemini_client=mock_gemini)
+    res = asyncio.run(orch.triage_cases(limit=10, batch_size=5))
+    by_key = {c["case_key"]: c for c in res["casos"]}
+
+    # TODOS os 3 foram bloqueados pelas travas deterministicas — NENHUM pode virar frota!
+    assert by_key["cliente:SEM_WP"]["ai_verdict"] == "em_analise"
+    assert by_key["cliente:SEM_WP"]["ai_mark_as_fleet"] is False
+
+    assert by_key["cliente:MESMO_FRENT"]["ai_verdict"] in ("em_analise", "confirmada")
+    assert by_key["cliente:MESMO_FRENT"]["ai_mark_as_fleet"] is False
+    assert by_key["cliente:MESMO_FRENT"]["ai_hypothesis"] == "frentista_cpf_proprio"
+
+    assert by_key["cliente:DIV_WP"]["ai_verdict"] in ("em_analise", "confirmada")
+    assert by_key["cliente:DIV_WP"]["ai_mark_as_fleet"] is False
+    assert by_key["cliente:DIV_WP"]["ai_priority"] == "critica"
+
+
+def test_novas_regras_rigidas_conluio_lastro_rajada_antiga_acumulo_e_zero_litros(tmp_path: Path) -> None:
+    store = IntelligenceStore(tmp_path / "strict_rules.db")
+    ops = [
+        # 3 frentistas ativos no Posto 426 em 2026-12-15 (dia sincronizado no WebPosto!)
+        _make_op(6001, posto=426, pessoa="OK1", data_hora="2026-12-15 08:00:00", cpf_frentista="11111111111", nome_frentista="F1"),
+        _make_op(6002, posto=426, pessoa="OK2", data_hora="2026-12-15 09:00:00", cpf_frentista="22222222222", nome_frentista="F2"),
+        _make_op(6003, posto=426, pessoa="OK3", data_hora="2026-12-15 10:00:00", cpf_frentista="33333333333", nome_frentista="F3"),
+        # 1) SEM_LASTRO_WEBPOSTO: operacao no mesmo posto 426 e dia 2026-12-15 SEM frentista/WebPosto
+        _make_op(6004, posto=426, pessoa="FANTASMA", data_hora="2026-12-15 11:00:00", litros=30.0, total=190.0, desconto=6.0),
+        # 2) CONLUIO_FRENTISTA_CONTA: 4 ops, 3 delas (75%) com F1 em posto com 3 frentistas + ACUMULO_DESCONTO_MENSAL (>= R$ 80)
+        _make_op(6010, posto=426, pessoa="CONLUIO1", data_hora="2026-12-10 08:00:00", cpf_frentista="11111111111", nome_frentista="F1", desconto=25.0),
+        _make_op(6011, posto=426, pessoa="CONLUIO1", data_hora="2026-12-11 08:00:00", cpf_frentista="11111111111", nome_frentista="F1", desconto=25.0),
+        _make_op(6012, posto=426, pessoa="CONLUIO1", data_hora="2026-12-12 08:00:00", cpf_frentista="11111111111", nome_frentista="F1", desconto=25.0),
+        _make_op(6013, posto=426, pessoa="CONLUIO1", data_hora="2026-12-13 08:00:00", cpf_frentista="22222222222", nome_frentista="F2", desconto=25.0),
+        # 3) RAJADA_CONTA_ANTIGA: conta antiga (>15d) com 2 combustiveis incompativeis (sem GNV) em 2 min
+        _make_op(6020, posto=425, pessoa="ANTIGA_R", data_hora="2026-11-01 10:00:00", id_produto=1, produto="Gasolina Comum"),
+        _make_op(6021, posto=425, pessoa="ANTIGA_R", data_hora="2026-12-15 14:00:00", id_produto=1, produto="Gasolina Comum"),
+        _make_op(6022, posto=425, pessoa="ANTIGA_R", data_hora="2026-12-15 14:02:00", id_produto=5, produto="Diesel S10"),
+        # 4) OPERACAO_SEM_LITROS: litros=0 com total R$ 200
+        _make_op(6030, posto=425, pessoa="ZERO_L", data_hora="2026-12-15 16:00:00", produto="", litros=0.0, total=200.0, desconto=0.0),
+    ]
+    store.upsert_operations(ops)
+
+    res = AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+    regras = res["por_regra"]
+    assert regras.get("SEM_LASTRO_WEBPOSTO") == 1
+    assert regras.get("CONLUIO_FRENTISTA_CONTA") == 1
+    assert regras.get("ACUMULO_DESCONTO_MENSAL") == 1
+    assert regras.get("RAJADA_CONTA_ANTIGA") == 1
+    assert regras.get("OPERACAO_SEM_LITROS") == 1
+
+
+def test_dossie_rede_do_frentista_grafo_e_analise_gemini_lgpd(tmp_path: Path) -> None:
+    import json as _json
+    import httpx
+    from intelligence.ai_auditor import GeminiAuditClient, GeminiConfig
+    from intelligence.audit_router import get_gemini_client
+
+    store = IntelligenceStore(tmp_path / "att_network.db")
+    ops = [
+        # 3 frentistas ativos no Posto 426
+        _make_op(7001, posto=426, pessoa="BASE1", data_hora="2026-12-01 09:00:00", cpf_frentista="11122233344", nome_frentista="Operador Rede"),
+        _make_op(7002, posto=426, pessoa="BASE2", data_hora="2026-12-01 10:00:00", cpf_frentista="22233344455", nome_frentista="Outro B"),
+        _make_op(7003, posto=426, pessoa="BASE3", data_hora="2026-12-01 11:00:00", cpf_frentista="33344455566", nome_frentista="Outro C"),
+        # 3 contas distintas concentradas (75% a 100%) no Operador Rede somando R$ 400 de desconto
+        _make_op(7010, posto=426, pessoa="ACC_A", cliente_nome="Conta Alpha", data_hora="2026-12-10 21:10:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=60.0, total=400.0),
+        _make_op(7011, posto=426, pessoa="ACC_A", cliente_nome="Conta Alpha", data_hora="2026-12-10 21:14:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=60.0, total=400.0),
+        _make_op(7012, posto=426, pessoa="ACC_A", cliente_nome="Conta Alpha", data_hora="2026-12-11 21:20:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=60.0, total=400.0),
+        _make_op(7020, posto=426, pessoa="ACC_B", cliente_nome="Conta Beta", data_hora="2026-12-12 21:30:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=50.0, total=350.0),
+        _make_op(7021, posto=426, pessoa="ACC_B", cliente_nome="Conta Beta", data_hora="2026-12-12 21:35:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=50.0, total=350.0),
+        _make_op(7022, posto=426, pessoa="ACC_B", cliente_nome="Conta Beta", data_hora="2026-12-13 21:40:00", cpf_frentista="22233344455", nome_frentista="Outro B", desconto=10.0, total=100.0),
+        _make_op(7030, posto=426, pessoa="ACC_C", cliente_nome="Conta Gama", data_hora="2026-12-14 22:00:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=40.0, total=300.0),
+        _make_op(7031, posto=426, pessoa="ACC_C", cliente_nome="Conta Gama", data_hora="2026-12-14 22:03:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=40.0, total=300.0),
+        _make_op(7032, posto=426, pessoa="ACC_C", cliente_nome="Conta Gama", data_hora="2026-12-15 22:10:00", cpf_frentista="11122233344", nome_frentista="Operador Rede", desconto=40.0, total=300.0),
+    ]
+    store.upsert_operations(ops)
+    AuditEngine(store).run(data_inicio=date(2026, 12, 1), data_fim=date(2026, 12, 18))
+
+    def mock_net_gemini(request: httpx.Request) -> httpx.Response:
+        body = _json.loads(request.content.decode("utf-8"))
+        user_txt = body["contents"][0]["parts"][0]["text"]
+        # LGPD: nenhum CPF bruto pode aparecer no prompt
+        assert "11122233344" not in user_txt
+        assert "22233344455" not in user_txt
+        ai_out = {
+            "veredito_rede": "investigacao_urgente",
+            "confianca": 96,
+            "resumo_executivo": "Operador concentra 3 contas distintas em virada de turno somando R$ 400,00 em descontos.",
+            "padrao_identificado": "Repeticoes em menos de 5 min nas contas ACC_A, ACC_B e ACC_C entre 21h e 22h.",
+            "contas_mais_suspeitas": ["ACC_A (100% com operador, R$ 180)", "ACC_C (100%, R$ 120)"],
+            "roteiro_cftv_caixa": ["Conferir CFTV Posto 426 dia 2026-12-10 21:10-21:15", "Validar cupons no caixa WebPosto"],
+            "dossie_whatsapp": "*REDE DO FRENTISTA — Posto 426*: 3 contas concentradas somando R$ 400,00.",
+        }
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": _json.dumps(ai_out)}]}}]})
+
+    mock_gemini = GeminiAuditClient(
+        config=GeminiConfig(api_key="fake-key", model="gemini-3.5-flash-lite"),
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(mock_net_gemini)),
+    )
+
+    app = create_audit_app()
+    app.dependency_overrides[get_audit_store] = lambda: store
+    app.dependency_overrides[get_gemini_client] = lambda: mock_gemini
+    client = TestClient(app)
+
+    # 1) Listagem das redes de frentistas
+    r_list = client.get("/audit/attendants/networks", params={"min_accounts": 2})
+    assert r_list.status_code == 200
+    body = r_list.json()
+    assert body["resumo"]["frentistas_com_rede"] == 1
+    net = body["redes"][0]
+    assert net["nome_frentista"] == "Operador Rede"
+    assert net["frentista_mascarado"] == "***.222.333-**"
+    assert net["contas_concentradas_qtd"] == 3
+    assert net["desconto_rede_concentrada_rs"] == 400.0
+    assert net["repeticoes_rapidas_10m"] == 3
+    assert net["nivel_risco"] == "critico"
+
+    # 2) Detalhe da rede + Analise Gemini + persistencia em cache
+    att_key = net["attendant_key"]
+    assert "11122233344" not in att_key
+    r_det = client.get(f"/audit/attendants/networks/{att_key}")
+    assert r_det.status_code == 200
+    assert len(r_det.json()["operacoes_rede"]) == 8
+
+    r_ai = client.post(f"/audit/ai/attendant-network/{att_key}/analyze")
+    assert r_ai.status_code == 200
+    ai_net = r_ai.json()["rede"]
+    assert ai_net["parecer_ia"]["ai_verdict"] == "investigacao_urgente"
+    assert ai_net["parecer_ia"]["ai_confidence"] == 96
+    assert len(ai_net["parecer_ia"]["ai_cftv_script"]) == 2
+
+    # Re-consultar a listagem ja devolve o parecer IA em cache!
+    r_list2 = client.get("/audit/attendants/networks", params={"min_accounts": 2})
+    assert r_list2.json()["redes"][0]["parecer_ia"]["ai_verdict"] == "investigacao_urgente"
+
+
+def test_producao_health_backup_sqlite_e_bootstrap_postos_base64(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import base64
+    import json as _json
+    from fastapi import FastAPI
+    from gasforyou_client import carregar_postos
+    from intelligence.plugin import mount_gas4u
+    from intelligence.scheduler import backup_sqlite_db, bootstrap_postos_credentials_from_env
+
+    # 1) Endpoint /health publico (mesmo com AUDIT_API_KEY ativa)
+    monkeypatch.setenv("AUDIT_API_KEY", "chave-prod-auditoria")
+    db_path = tmp_path / "prod.db"
+    app = FastAPI()
+    mount_gas4u(app, db_path=db_path)
+    client = TestClient(app)
+
+    r_h = client.get("/health")
+    assert r_h.status_code == 200
+    assert r_h.json() == {"status": "ok", "service": "gas4u", "db_ok": True}
+
+    # 2) Backup online SQLite cria copia valida e consistente
+    bkp = backup_sqlite_db(db_path, backup_dir=tmp_path / "backups", retain_days=7)
+    assert bkp is not None and bkp.exists() and bkp.stat().st_size > 0
+
+    # 3) Bootstrap de postos_gasforyou.json via POSTOS_GASFORYOU_JSON em Base64
+    sample_postos = {
+        "postos": [
+            {
+                "id_posto_webposto": 424,
+                "nome": "Posto Casa Caiada",
+                "cnpj": "04284939000186",
+                "identificador": "ID_SECRETO_TESTE",
+            }
+        ]
+    }
+    b64 = base64.b64encode(_json.dumps(sample_postos).encode("utf-8")).decode("ascii")
+    monkeypatch.setenv("POSTOS_GASFORYOU_JSON", b64)
+    dest = tmp_path / "data" / "postos_gasforyou.json"
+    written = bootstrap_postos_credentials_from_env(target_path=dest)
+    assert written == dest and dest.exists()
+
+    loaded = carregar_postos()
+    assert len(loaded) == 1
+    assert loaded[0].id_posto_webposto == 424
+    assert loaded[0].identificador == "ID_SECRETO_TESTE"
+
+
+
+
+
+
+
+
+
 

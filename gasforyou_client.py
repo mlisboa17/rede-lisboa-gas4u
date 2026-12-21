@@ -113,9 +113,26 @@ class PostoCredencial:
         return "".join(ch for ch in self.cnpj if ch.isdigit())
 
 
+def resolve_postos_path(path: Path | str = DEFAULT_CREDENTIALS_PATH) -> Path:
+    """Resolve caminho de postos_gasforyou.json aceitando POSTOS_GASFORYOU_PATH e volume /data."""
+    p = Path(path)
+    if p != DEFAULT_CREDENTIALS_PATH:
+        return p
+    env_path = os.getenv("POSTOS_GASFORYOU_PATH", "").strip()
+    if env_path and Path(env_path).exists():
+        return Path(env_path)
+    if p.exists():
+        return p
+    data_fallback = Path(__file__).parent / "data" / "postos_gasforyou.json"
+    if data_fallback.exists():
+        return data_fallback
+    return p
+
+
 def carregar_postos(path: Path | str = DEFAULT_CREDENTIALS_PATH) -> list[PostoCredencial]:
     """Le postos_gasforyou.json e devolve a lista de credenciais por posto."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    resolved = resolve_postos_path(path)
+    data = json.loads(resolved.read_text(encoding="utf-8"))
     return [
         PostoCredencial(
             id_posto_webposto=p["id_posto_webposto"],

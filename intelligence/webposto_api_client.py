@@ -111,6 +111,13 @@ def load_station_lookup_maps(
     empresa_to_posto: dict[int, int] = {}
     posto_to_empresa: dict[int, int] = {}
 
+    if not postos_path.exists():
+        env_pp = os.getenv("POSTOS_GASFORYOU_PATH", "").strip()
+        if env_pp and Path(env_pp).exists():
+            postos_path = Path(env_pp)
+        elif (ROOT_DIR / "data" / "postos_gasforyou.json").exists():
+            postos_path = ROOT_DIR / "data" / "postos_gasforyou.json"
+
     if postos_path.exists():
         try:
             data = json.loads(postos_path.read_text(encoding="utf-8"))
@@ -158,6 +165,7 @@ class WebPostoApiConfig:
     abastecimentos_path: str = "/INTEGRACAO/V1/ABASTECIMENTOS"
     funcionarios_path: str = "/INTEGRACAO/V1/FUNCIONARIOS"
     empresas_path: str = "/INTEGRACAO/V1/EMPRESAS"
+    clientes_path: str = "/INTEGRACAO/V1/CLIENTES"
     auth_mode: str = "both"  # both | header | query | bearer
     page_limit: int = 2000
     timeout: float = 60.0
@@ -580,3 +588,36 @@ class WebPostoApiClient:
         finally:
             if own_client:
                 await client.aclose()
+
+    async def fetch_clientes(self, *, max_pages_per_token: int = 40) -> list[dict[str, Any]]:
+        """Consulta /INTEGRACAO/V1/CLIENTES em todos os tokens unicos configurados (deduplicando empresas)."""
+        if not self.config.is_configured:
+            raise WebPostoApiError(
+                "API do WebPosto nao configurada. Defina webposto_apiintegracao no arquivo .env."
+            )
+        own_client = self._client is None
+        client = self._client or httpx.AsyncClient(timeout=self.config.timeout, transport=self._transport)
+        all_clients: list[dict[str, Any]] = []
+        covered_emps: set[int] = set()
+        try:
+            for token in self.config.api_keys:
+                try:
+                    emps = await self._paginated_get(client, path=self.config.empresas_path, api_key=token, limit=200, max_pages=3)
+                    emp_codes = {int(e.get("empresaCodigo") or e.get("codigo")) for e in emps if (e.get("empresaCodigo") or e.get("codigo")) is not None}
+                    if emp_codes and emp_codes.issubset(covered_emps):
+                        continue
+                    covered_emps.update(emp_codes)
+                except WebPostoApiError:
+                    pass
+                rows = await self._paginated_get(
+                    client,
+                    path=self.config.clientes_path,
+                    api_key=token,
+                    limit=500,
+                    max_pages=max_pages_per_token,
+                )
+                all_clients.extend(rows)
+        finally:
+            if own_client:
+                await client.aclose()
+        return all_clients

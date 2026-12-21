@@ -147,6 +147,69 @@ CREATE TABLE IF NOT EXISTS pipeline_runs (
     status TEXT NOT NULL,
     summary_json TEXT NOT NULL DEFAULT '{}'
 );
+
+CREATE TABLE IF NOT EXISTS audit_ai_cases (
+    case_key TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    entity_label TEXT NOT NULL DEFAULT '',
+    id_posto INTEGER,
+    posto_nome TEXT,
+    alert_ids_json TEXT NOT NULL DEFAULT '[]',
+    alert_count INTEGER NOT NULL DEFAULT 0,
+    rules_json TEXT NOT NULL DEFAULT '[]',
+    max_risk_score INTEGER NOT NULL DEFAULT 0,
+    total_desconto_rs REAL NOT NULL DEFAULT 0,
+    total_valor_rs REAL NOT NULL DEFAULT 0,
+    operacoes_unicas INTEGER NOT NULL DEFAULT 0,
+    first_date TEXT,
+    last_date TEXT,
+    fingerprint TEXT NOT NULL,
+    triage_status TEXT NOT NULL DEFAULT 'pendente_ia',
+    ai_provider TEXT,
+    ai_model TEXT,
+    ai_verdict TEXT,
+    ai_hypothesis TEXT,
+    ai_confidence INTEGER,
+    ai_priority TEXT,
+    ai_summary TEXT,
+    ai_rationale TEXT,
+    ai_recommended_action TEXT,
+    ai_suggested_note TEXT,
+    ai_mark_as_fleet INTEGER NOT NULL DEFAULT 0,
+    ai_evidence_highlights_json TEXT NOT NULL DEFAULT '[]',
+    analyzed_at TEXT,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    review_decision TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_cases_triage ON audit_ai_cases(triage_status, total_desconto_rs DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_cases_posto ON audit_ai_cases(id_posto, total_desconto_rs DESC);
+
+CREATE TABLE IF NOT EXISTS audit_attendant_network_ai (
+    attendant_key TEXT PRIMARY KEY,
+    nome_frentista TEXT NOT NULL DEFAULT '',
+    cpf_mascarado TEXT NOT NULL DEFAULT '',
+    id_posto INTEGER,
+    posto_nome TEXT,
+    contas_concentradas_qtd INTEGER NOT NULL DEFAULT 0,
+    desconto_rede_rs REAL NOT NULL DEFAULT 0,
+    indice_risco_rede INTEGER NOT NULL DEFAULT 0,
+    ai_provider TEXT,
+    ai_model TEXT,
+    ai_verdict TEXT,
+    ai_confidence INTEGER,
+    ai_summary TEXT,
+    ai_pattern TEXT,
+    ai_top_accounts_json TEXT NOT NULL DEFAULT '[]',
+    ai_cftv_script_json TEXT NOT NULL DEFAULT '[]',
+    ai_whatsapp_text TEXT,
+    analyzed_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -178,6 +241,22 @@ class IntelligenceStore:
     def init_db(self) -> None:
         with self.connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            self._ensure_schema_migrations(conn)
+
+    @staticmethod
+    def _ensure_schema_migrations(conn: sqlite3.Connection) -> None:
+        """Adiciona colunas novas de conciliacao WebPosto sem perder dados existentes."""
+        op_cols = {r["name"] for r in conn.execute("PRAGMA table_info(operations)").fetchall()}
+        migrations = (
+            ("webposto_confirmado", "INTEGER NOT NULL DEFAULT 0"),
+            ("webposto_valor", "REAL"),
+            ("webposto_litros", "REAL"),
+            ("webposto_desconto", "REAL"),
+            ("webposto_divergencia_rs", "REAL"),
+        )
+        for col, col_def in migrations:
+            if col not in op_cols:
+                conn.execute(f"ALTER TABLE operations ADD COLUMN {col} {col_def}")
 
     # -- Operacoes -------------------------------------------------------------
 
@@ -268,20 +347,39 @@ class IntelligenceStore:
 
     def enrich_operation_attendants(self, mappings: list[dict[str, Any]]) -> int:
         """
-        Permite injetar cpf_frentista / nome_frentista / cpf_caixa vindos do WebPosto_API
-        em operacoes ja sincronizadas (por id_operacao).
+        Permite injetar cpf_frentista / nome_frentista / cpf_caixa e dados de
+        conciliacao financeira vindos do WebPosto em operacoes ja sincronizadas.
         """
         if not mappings:
             return 0
+        prepared = [
+            {
+                "id_operacao": m["id_operacao"],
+                "cpf_frentista": m.get("cpf_frentista"),
+                "nome_frentista": m.get("nome_frentista"),
+                "cpf_caixa": m.get("cpf_caixa"),
+                "webposto_confirmado": int(m.get("webposto_confirmado", 1)),
+                "webposto_valor": m.get("webposto_valor"),
+                "webposto_litros": m.get("webposto_litros"),
+                "webposto_desconto": m.get("webposto_desconto"),
+                "webposto_divergencia_rs": m.get("webposto_divergencia_rs"),
+            }
+            for m in mappings
+        ]
         sql = """
         UPDATE operations
         SET cpf_frentista = COALESCE(:cpf_frentista, cpf_frentista),
             nome_frentista = COALESCE(:nome_frentista, nome_frentista),
-            cpf_caixa = COALESCE(:cpf_caixa, cpf_caixa)
+            cpf_caixa = COALESCE(:cpf_caixa, cpf_caixa),
+            webposto_confirmado = MAX(webposto_confirmado, :webposto_confirmado),
+            webposto_valor = COALESCE(:webposto_valor, webposto_valor),
+            webposto_litros = COALESCE(:webposto_litros, webposto_litros),
+            webposto_desconto = COALESCE(:webposto_desconto, webposto_desconto),
+            webposto_divergencia_rs = COALESCE(:webposto_divergencia_rs, webposto_divergencia_rs)
         WHERE id_operacao = :id_operacao
         """
         with self.connect() as conn:
-            cur = conn.executemany(sql, mappings)
+            cur = conn.executemany(sql, prepared)
             return cur.rowcount
 
     def set_customer_fleet_flag(self, id_tx_pessoa: str, is_frota: bool) -> None:
@@ -509,6 +607,56 @@ class IntelligenceStore:
             updated = conn.execute("SELECT * FROM audit_alerts WHERE id = ?", (alert_id,)).fetchone()
             return dict(updated)
 
+    def bulk_transition_audit_alerts(
+        self,
+        alert_ids: list[int],
+        new_status: str,
+        *,
+        actor: str,
+        note: Optional[str] = None,
+        mark_customer_as_fleet: bool = False,
+    ) -> int:
+        valid = {"aberta", "em_analise", "justificada_frota", "justificada_outro", "confirmada"}
+        if new_status not in valid:
+            raise ValueError(f"Status invalido: {new_status}. Use um de {sorted(valid)}.")
+        if not alert_ids:
+            return 0
+
+        now = utc_now_iso()
+        updated_count = 0
+        with self.connect() as conn:
+            for aid in alert_ids:
+                row = conn.execute("SELECT id, status, id_tx_pessoa FROM audit_alerts WHERE id = ?", (int(aid),)).fetchone()
+                if row is None:
+                    continue
+                prev_status = row["status"]
+                conn.execute(
+                    """
+                    UPDATE audit_alerts
+                    SET status = ?, resolved_by = ?, resolution_note = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (new_status, actor, note, now, int(aid)),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO audit_history (alert_id, previous_status, new_status, actor, note, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (int(aid), prev_status, new_status, actor, note, now),
+                )
+                if (mark_customer_as_fleet or new_status == "justificada_frota") and row["id_tx_pessoa"]:
+                    conn.execute(
+                        """
+                        INSERT INTO customers (id_tx_pessoa, is_frota, updated_at)
+                        VALUES (?, 1, ?)
+                        ON CONFLICT(id_tx_pessoa) DO UPDATE SET is_frota = 1, updated_at = excluded.updated_at
+                        """,
+                        (str(row["id_tx_pessoa"]), now),
+                    )
+                updated_count += 1
+        return updated_count
+
     # -- Comercial: fila de campanhas e rastreamento de conversao --------------
 
     def upsert_campaign(self, campaign: dict[str, Any]) -> tuple[int, bool]:
@@ -687,3 +835,358 @@ class IntelligenceStore:
                 (run_type, started_at, utc_now_iso(), status, json.dumps(summary, ensure_ascii=False)),
             )
             return int(cur.lastrowid)
+
+    # -- Auditoria IA: casos consolidados e pareceres --------------------------
+
+    def upsert_ai_cases_batch(self, cases: list[dict[str, Any]]) -> dict[str, int]:
+        """
+        Persiste casos consolidados de auditoria preservando pareceres da IA
+        enquanto o `fingerprint` do caso nao mudar. Se novos alertas entrarem no caso,
+        reabre o caso para nova analise da IA.
+        """
+        now = utc_now_iso()
+        created = 0
+        updated = 0
+        reopened = 0
+        with self.connect() as conn:
+            existing_rows = {
+                r["case_key"]: dict(r)
+                for r in conn.execute(
+                    "SELECT case_key, fingerprint, triage_status FROM audit_ai_cases"
+                ).fetchall()
+            }
+            for c in cases:
+                ck = str(c["case_key"])
+                alert_ids_str = json.dumps(c.get("alert_ids") or [], ensure_ascii=False)
+                rules_str = json.dumps(c.get("rules") or [], ensure_ascii=False)
+                fp = str(c["fingerprint"])
+                prev = existing_rows.get(ck)
+
+                if prev is None:
+                    conn.execute(
+                        """
+                        INSERT INTO audit_ai_cases (
+                            case_key, entity_type, entity_id, entity_label,
+                            id_posto, posto_nome, alert_ids_json, alert_count,
+                            rules_json, max_risk_score, total_desconto_rs, total_valor_rs,
+                            operacoes_unicas, first_date, last_date, fingerprint,
+                            triage_status, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendente_ia', ?, ?)
+                        """,
+                        (
+                            ck,
+                            c["entity_type"],
+                            str(c["entity_id"]),
+                            c.get("entity_label") or "",
+                            c.get("id_posto"),
+                            c.get("posto_nome"),
+                            alert_ids_str,
+                            int(c.get("alert_count") or 0),
+                            rules_str,
+                            int(c.get("max_risk_score") or 0),
+                            float(c.get("total_desconto_rs") or 0.0),
+                            float(c.get("total_valor_rs") or 0.0),
+                            int(c.get("operacoes_unicas") or 0),
+                            c.get("first_date"),
+                            c.get("last_date"),
+                            fp,
+                            now,
+                            now,
+                        ),
+                    )
+                    created += 1
+                else:
+                    changed = prev["fingerprint"] != fp
+                    new_triage = prev["triage_status"]
+                    if changed and prev["triage_status"] in ("analisado", "aprovado", "rejeitado"):
+                        new_triage = "pendente_ia"
+                        reopened += 1
+                    conn.execute(
+                        """
+                        UPDATE audit_ai_cases
+                        SET entity_label = ?,
+                            id_posto = ?,
+                            posto_nome = ?,
+                            alert_ids_json = ?,
+                            alert_count = ?,
+                            rules_json = ?,
+                            max_risk_score = ?,
+                            total_desconto_rs = ?,
+                            total_valor_rs = ?,
+                            operacoes_unicas = ?,
+                            first_date = ?,
+                            last_date = ?,
+                            fingerprint = ?,
+                            triage_status = ?,
+                            updated_at = ?
+                        WHERE case_key = ?
+                        """,
+                        (
+                            c.get("entity_label") or "",
+                            c.get("id_posto"),
+                            c.get("posto_nome"),
+                            alert_ids_str,
+                            int(c.get("alert_count") or 0),
+                            rules_str,
+                            int(c.get("max_risk_score") or 0),
+                            float(c.get("total_desconto_rs") or 0.0),
+                            float(c.get("total_valor_rs") or 0.0),
+                            int(c.get("operacoes_unicas") or 0),
+                            c.get("first_date"),
+                            c.get("last_date"),
+                            fp,
+                            new_triage,
+                            now,
+                            ck,
+                        ),
+                    )
+                    updated += 1
+
+            # Casos cujos alertas abertos foram todos resolvidos fora da aba IA
+            active_keys = {str(c["case_key"]) for c in cases}
+            stale_keys = [
+                ck
+                for ck, prev in existing_rows.items()
+                if ck not in active_keys and prev["triage_status"] in ("pendente_ia", "analisado")
+            ]
+            closed_empty = 0
+            for ck in stale_keys:
+                conn.execute(
+                    """
+                    UPDATE audit_ai_cases
+                    SET alert_ids_json = '[]',
+                        alert_count = 0,
+                        triage_status = 'aprovado',
+                        review_decision = COALESCE(review_decision, 'resolvido_manual'),
+                        updated_at = ?
+                    WHERE case_key = ?
+                    """,
+                    (now, ck),
+                )
+                closed_empty += 1
+
+        return {
+            "criados": created,
+            "atualizados": updated,
+            "reabertos_por_novos_alertas": reopened,
+            "fechados_sem_pendencia": closed_empty,
+        }
+
+    def save_ai_case_analysis(
+        self,
+        case_key: str,
+        *,
+        provider: str,
+        model: str,
+        verdict: str,
+        hypothesis: str,
+        confidence: int,
+        priority: str,
+        summary: str,
+        rationale: str,
+        recommended_action: str,
+        suggested_note: str,
+        mark_as_fleet: bool,
+        evidence_highlights: list[str],
+    ) -> dict[str, Any]:
+        now = utc_now_iso()
+        highlights_str = json.dumps(evidence_highlights or [], ensure_ascii=False)
+        with self.connect() as conn:
+            row = conn.execute("SELECT case_key FROM audit_ai_cases WHERE case_key = ?", (case_key,)).fetchone()
+            if row is None:
+                raise KeyError(f"Caso de auditoria IA '{case_key}' nao encontrado.")
+            conn.execute(
+                """
+                UPDATE audit_ai_cases
+                SET triage_status = 'analisado',
+                    ai_provider = ?,
+                    ai_model = ?,
+                    ai_verdict = ?,
+                    ai_hypothesis = ?,
+                    ai_confidence = ?,
+                    ai_priority = ?,
+                    ai_summary = ?,
+                    ai_rationale = ?,
+                    ai_recommended_action = ?,
+                    ai_suggested_note = ?,
+                    ai_mark_as_fleet = ?,
+                    ai_evidence_highlights_json = ?,
+                    analyzed_at = ?,
+                    updated_at = ?
+                WHERE case_key = ?
+                """,
+                (
+                    provider,
+                    model,
+                    verdict,
+                    hypothesis,
+                    int(max(0, min(100, confidence))),
+                    priority,
+                    summary,
+                    rationale,
+                    recommended_action,
+                    suggested_note,
+                    int(bool(mark_as_fleet)),
+                    highlights_str,
+                    now,
+                    now,
+                    case_key,
+                ),
+            )
+            updated = conn.execute("SELECT * FROM audit_ai_cases WHERE case_key = ?", (case_key,)).fetchone()
+            return dict(updated)
+
+    def mark_ai_case_reviewed(
+        self,
+        case_key: str,
+        *,
+        triage_status: str,
+        actor: str,
+        decision: str,
+        remaining_alert_ids: Optional[list[int]] = None,
+    ) -> dict[str, Any]:
+        valid = {"aprovado", "rejeitado", "analisado", "pendente_ia"}
+        if triage_status not in valid:
+            raise ValueError(f"Status de triagem invalido: {triage_status}")
+        now = utc_now_iso()
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM audit_ai_cases WHERE case_key = ?", (case_key,)).fetchone()
+            if row is None:
+                raise KeyError(f"Caso de auditoria IA '{case_key}' nao encontrado.")
+            if remaining_alert_ids is not None:
+                conn.execute(
+                    """
+                    UPDATE audit_ai_cases
+                    SET triage_status = ?,
+                        reviewed_by = ?,
+                        reviewed_at = ?,
+                        review_decision = ?,
+                        alert_ids_json = ?,
+                        alert_count = ?,
+                        updated_at = ?
+                    WHERE case_key = ?
+                    """,
+                    (
+                        triage_status,
+                        actor,
+                        now,
+                        decision,
+                        json.dumps(remaining_alert_ids, ensure_ascii=False),
+                        len(remaining_alert_ids),
+                        now,
+                        case_key,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE audit_ai_cases
+                    SET triage_status = ?,
+                        reviewed_by = ?,
+                        reviewed_at = ?,
+                        review_decision = ?,
+                        updated_at = ?
+                    WHERE case_key = ?
+                    """,
+                    (triage_status, actor, now, decision, now, case_key),
+                )
+            updated = conn.execute("SELECT * FROM audit_ai_cases WHERE case_key = ?", (case_key,)).fetchone()
+            return dict(updated)
+
+    # -- Auditoria IA: Dossie Rede do Frentista --------------------------------
+
+    def save_attendant_network_ai(
+        self,
+        attendant_key: str,
+        *,
+        nome_frentista: str,
+        cpf_mascarado: str,
+        id_posto: Optional[int],
+        posto_nome: Optional[str],
+        contas_concentradas_qtd: int,
+        desconto_rede_rs: float,
+        indice_risco_rede: int,
+        provider: str,
+        model: str,
+        verdict: str,
+        confidence: int,
+        summary: str,
+        pattern: str,
+        top_accounts: list[str],
+        cftv_script: list[str],
+        whatsapp_text: str,
+    ) -> dict[str, Any]:
+        now = utc_now_iso()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO audit_attendant_network_ai (
+                    attendant_key, nome_frentista, cpf_mascarado, id_posto, posto_nome,
+                    contas_concentradas_qtd, desconto_rede_rs, indice_risco_rede,
+                    ai_provider, ai_model, ai_verdict, ai_confidence,
+                    ai_summary, ai_pattern, ai_top_accounts_json, ai_cftv_script_json,
+                    ai_whatsapp_text, analyzed_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(attendant_key) DO UPDATE SET
+                    nome_frentista = excluded.nome_frentista,
+                    cpf_mascarado = excluded.cpf_mascarado,
+                    id_posto = excluded.id_posto,
+                    posto_nome = excluded.posto_nome,
+                    contas_concentradas_qtd = excluded.contas_concentradas_qtd,
+                    desconto_rede_rs = excluded.desconto_rede_rs,
+                    indice_risco_rede = excluded.indice_risco_rede,
+                    ai_provider = excluded.ai_provider,
+                    ai_model = excluded.ai_model,
+                    ai_verdict = excluded.ai_verdict,
+                    ai_confidence = excluded.ai_confidence,
+                    ai_summary = excluded.ai_summary,
+                    ai_pattern = excluded.ai_pattern,
+                    ai_top_accounts_json = excluded.ai_top_accounts_json,
+                    ai_cftv_script_json = excluded.ai_cftv_script_json,
+                    ai_whatsapp_text = excluded.ai_whatsapp_text,
+                    analyzed_at = excluded.analyzed_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    attendant_key,
+                    nome_frentista,
+                    cpf_mascarado,
+                    id_posto,
+                    posto_nome,
+                    int(contas_concentradas_qtd),
+                    round(float(desconto_rede_rs), 2),
+                    int(indice_risco_rede),
+                    provider,
+                    model,
+                    verdict,
+                    int(max(0, min(100, confidence))),
+                    summary,
+                    pattern,
+                    json.dumps(top_accounts or [], ensure_ascii=False),
+                    json.dumps(cftv_script or [], ensure_ascii=False),
+                    whatsapp_text,
+                    now,
+                    now,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM audit_attendant_network_ai WHERE attendant_key = ?", (attendant_key,)
+            ).fetchone()
+            return dict(row)
+
+    def get_attendant_network_ai_map(self) -> dict[str, dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute("SELECT * FROM audit_attendant_network_ai").fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            d = dict(r)
+            try:
+                d["ai_top_accounts"] = json.loads(d.pop("ai_top_accounts_json", "[]") or "[]")
+            except ValueError:
+                d["ai_top_accounts"] = []
+            try:
+                d["ai_cftv_script"] = json.loads(d.pop("ai_cftv_script_json", "[]") or "[]")
+            except ValueError:
+                d["ai_cftv_script"] = []
+            out[str(d["attendant_key"])] = d
+        return out

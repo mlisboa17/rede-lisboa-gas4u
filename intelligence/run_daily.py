@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from gasforyou_client import GasForYouClient
+from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditError
 from intelligence.audit_engine import AuditEngine
 from intelligence.briefing import build_daily_briefing, render_whatsapp_text, save_briefing_files
 from intelligence.commercial_engine import CommercialEngine
@@ -49,6 +50,8 @@ async def run_daily_pipeline(
     only: str = "all",
     include_movimento: bool = True,
     briefing_dir: Optional[Path] = None,
+    ai_triage_limit: int = 0,
+    ai_briefing: bool = False,
 ) -> dict[str, Any]:
     started_at = utc_now_iso()
     store = IntelligenceStore(db_path)
@@ -84,6 +87,13 @@ async def run_daily_pipeline(
     if only in ("all", "audit"):
         audit_engine = AuditEngine(store)
         report["audit_run"] = audit_engine.run(data_fim=reference_date, lookback_days=lookback_days)
+        ai_orch = AuditAIOrchestrator(store)
+        report["audit_cases_consolidated"] = ai_orch.consolidate_cases()
+        if ai_triage_limit > 0 and ai_orch.gemini.config.is_configured:
+            try:
+                report["audit_ai_triage"] = await ai_orch.triage_cases(limit=ai_triage_limit)
+            except GeminiAuditError as exc:
+                report["audit_ai_triage"] = {"status": "erro", "detail": str(exc)}
         report["audit_dashboard"] = audit_engine.get_dashboard()
 
     if only in ("all", "commercial"):
@@ -93,6 +103,14 @@ async def run_daily_pipeline(
 
     if only in ("all", "briefing"):
         briefing = build_daily_briefing(store, target_date=reference_date)
+        if ai_briefing:
+            ai_orch_b = AuditAIOrchestrator(store)
+            if ai_orch_b.gemini.config.is_configured:
+                try:
+                    narr = await ai_orch_b.generate_briefing_ai_narrative(briefing)
+                    briefing = build_daily_briefing(store, target_date=reference_date, ai_narrative=narr)
+                except GeminiAuditError as exc:
+                    report["briefing_ai_error"] = str(exc)
         out_dir = briefing_dir or (db_path.parent / "briefings")
         report["briefing_files"] = save_briefing_files(briefing, out_dir)
         report["briefing"] = briefing
@@ -113,6 +131,8 @@ def main() -> None:
     parser.add_argument("--no-movimento", action="store_true", help="Nao sincroniza endpoint /movimento.")
     parser.add_argument("--briefing-dir", type=Path, default=None, help="Pasta para salvar os arquivos de briefing.")
     parser.add_argument("--print-whatsapp", action="store_true", help="Imprime apenas o resumo matinal pronto para WhatsApp.")
+    parser.add_argument("--ai-triage-limit", type=int, default=0, help="Se > 0 e GEMINI_API_KEY configurada, roda triagem IA nos top N casos.")
+    parser.add_argument("--ai-briefing", action="store_true", help="Gera parecer investigativo da IA no Resumo Matinal (quando GEMINI_API_KEY estiver configurada).")
     parser.add_argument("--json-report", type=Path, default=None, help="Salva relatorio consolidado em JSON.")
     args = parser.parse_args()
 
@@ -128,6 +148,8 @@ def main() -> None:
             only=args.only,
             include_movimento=not args.no_movimento,
             briefing_dir=args.briefing_dir,
+            ai_triage_limit=args.ai_triage_limit,
+            ai_briefing=args.ai_briefing,
         )
     )
 

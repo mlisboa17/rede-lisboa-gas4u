@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, s
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, GeminiAuditError
 from intelligence.audit_engine import AuditEngine
 from intelligence.config import clean_digits
 from intelligence.storage import IntelligenceStore
@@ -31,6 +32,10 @@ from intelligence.webposto_bridge import (
 
 def get_audit_store() -> IntelligenceStore:
     return IntelligenceStore()
+
+
+def get_gemini_client() -> GeminiAuditClient:
+    return GeminiAuditClient()
 
 
 def require_audit_access(x_audit_key: Optional[str] = Header(default=None, alias="X-Audit-Key")) -> None:
@@ -59,6 +64,14 @@ class ResolveAlertRequest(BaseModel):
         default=False,
         description="Se true, marca o cliente como frota para reduzir falsos positivos futuros.",
     )
+
+
+class BulkResolveAlertsRequest(BaseModel):
+    alert_ids: list[int] = Field(..., min_length=1, max_length=500)
+    status: Literal["aberta", "em_analise", "justificada_frota", "justificada_outro", "confirmada"]
+    actor: str = Field(..., min_length=2)
+    note: Optional[str] = None
+    mark_customer_as_fleet: bool = False
 
 
 class FleetFlagRequest(BaseModel):
@@ -97,6 +110,45 @@ class RunAuditRequest(BaseModel):
     data_inicio: Optional[date] = None
     data_fim: Optional[date] = None
     lookback_days: int = Field(default=30, ge=1, le=365)
+
+
+class AiTriageRequest(BaseModel):
+    limit: int = Field(default=20, ge=1, le=100, description="Quantidade maxima de casos consolidados para triagem IA.")
+    id_posto: Optional[int] = Field(default=None, ge=1, description="Opcional: restringe triagem a um posto.")
+    case_keys: Optional[list[str]] = Field(default=None, description="Opcional: lista especifica de case_keys para analisar.")
+    only_pending: bool = Field(default=True, description="Se true, pula casos ja analisados pela IA com mesmo fingerprint.")
+    force_reanalyze: bool = Field(default=False, description="Se true, reanalisa casos ja triados.")
+    min_alerts: int = Field(default=1, ge=1, le=100)
+    batch_size: int = Field(default=5, ge=1, le=10, description="Casos agrupados por requisicao ao Gemini.")
+
+
+class ApplyAiCaseRequest(BaseModel):
+    actor: str = Field(default="auditor_web", min_length=2, description="Nome ou login do auditor que aprova.")
+    status_override: Optional[Literal["em_analise", "justificada_frota", "justificada_outro", "confirmada"]] = None
+    note_override: Optional[str] = None
+    mark_as_fleet_override: Optional[bool] = None
+
+
+class BulkApplyAiCasesRequest(BaseModel):
+    case_keys: list[str] = Field(..., min_length=1, max_length=200)
+    actor: str = Field(default="auditor_web", min_length=2)
+    status_override: Optional[Literal["em_analise", "justificada_frota", "justificada_outro", "confirmada"]] = None
+    note_override: Optional[str] = None
+
+
+class RejectAiCaseRequest(BaseModel):
+    actor: str = Field(default="auditor_web", min_length=2)
+
+
+class AiChatMessage(BaseModel):
+    role: Literal["user", "assistant", "model"] = "user"
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
+class AiChatRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1500, description="Pergunta em portugues para o Copiloto IA.")
+    id_posto: Optional[int] = Field(default=None, ge=1, description="Opcional: restringe contexto a um posto.")
+    history: list[AiChatMessage] = Field(default_factory=list, max_length=12)
 
 
 @audit_router.get("/dashboard")
@@ -274,6 +326,65 @@ def resolve_audit_alert(
     return {"status": "ok", "alerta_id": updated["id"], "novo_status": updated["status"]}
 
 
+@audit_router.post("/alerts/bulk-resolve")
+def bulk_resolve_audit_alerts(
+    payload: BulkResolveAlertsRequest,
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Resolve varias ocorrencias de auditoria selecionadas de uma vez (com registro no historico)."""
+    try:
+        updated = store.bulk_transition_audit_alerts(
+            payload.alert_ids,
+            payload.status,
+            actor=payload.actor,
+            note=payload.note,
+            mark_customer_as_fleet=payload.mark_customer_as_fleet,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"status": "ok", "atualizadas": updated, "novo_status": payload.status}
+
+
+@audit_router.get("/analytics")
+def audit_analytics(
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Retorna serie mensal de descontos em alerta, mapa de calor (Dia x Hora) e historico de auditorias."""
+    return AuditEngine(store).get_analytics(
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        id_posto=id_posto,
+    )
+
+
+@audit_router.get("/xray/attendant")
+def audit_attendant_xray(
+    nome: Optional[str] = Query(default=None),
+    cpf_mascarado: Optional[str] = Query(default=None),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Ficha Raio-X 360 de um frentista (operacoes, horarios, top clientes e alertas)."""
+    data = AuditEngine(store).get_attendant_xray(nome=nome, cpf_mascarado=cpf_mascarado)
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Frentista nao encontrado.")
+    return data
+
+
+@audit_router.get("/xray/customer/{id_tx_pessoa}")
+def audit_customer_xray(
+    id_tx_pessoa: str,
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Ficha Raio-X 360 de auditoria de um cliente/conta."""
+    data = AuditEngine(store).get_customer_xray_audit(id_tx_pessoa)
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conta nao encontrada.")
+    return data
+
+
 @audit_router.post("/customers/{id_tx_pessoa}/fleet")
 def set_fleet_flag(
     id_tx_pessoa: str,
@@ -373,12 +484,231 @@ def run_audit_now(
     payload: RunAuditRequest = RunAuditRequest(),
     store: IntelligenceStore = Depends(get_audit_store),
 ) -> dict[str, Any]:
-    """Executa o motor de auditoria sob demanda na janela informada."""
-    return AuditEngine(store).run(
+    """Executa o motor de auditoria sob demanda na janela informada e atualiza casos consolidados."""
+    res = AuditEngine(store).run(
         data_inicio=payload.data_inicio,
         data_fim=payload.data_fim,
         lookback_days=payload.lookback_days,
     )
+    res["casos_consolidados"] = AuditAIOrchestrator(store).consolidate_cases()
+    return res
+
+
+# -- Copiloto de Auditoria IA (Google Gemini + Consolidacao em Casos) ---------
+
+
+@audit_router.get("/ai/status")
+def audit_ai_status(
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Retorna status da integracao Gemini (sem expor chave) e resumo da fila de casos."""
+    return AuditAIOrchestrator(store, gemini_client=gemini).get_status()
+
+
+@audit_router.post("/ai/consolidate")
+def consolidate_audit_cases(
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Agrupa todos os alertas abertos em Casos/Dossies unicos (sem gastar tokens de IA)."""
+    return {"status": "ok", **AuditAIOrchestrator(store).consolidate_cases()}
+
+
+@audit_router.get("/ai/cases")
+def list_audit_ai_cases(
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    triage_status: Optional[Literal["pendente_ia", "analisado", "aprovado", "rejeitado"]] = Query(default=None),
+    ai_verdict: Optional[Literal["confirmada", "justificada_frota", "justificada_outro", "em_analise"]] = Query(default=None),
+    ai_priority: Optional[Literal["critica", "alta", "media", "baixa"]] = Query(default=None),
+    min_confidence: Optional[int] = Query(default=None, ge=0, le=100),
+    search: Optional[str] = Query(default=None),
+    only_open_alerts: bool = Query(default=True),
+    sort_by: Literal["impact", "alerts", "risk", "confidence", "priority", "recent"] = Query(default="impact"),
+    limit: int = Query(default=100, ge=1, le=500),
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Lista Casos/Dossies consolidados com parecer da IA e metricas de reducao da fila."""
+    return AuditAIOrchestrator(store, gemini_client=gemini).list_cases(
+        id_posto=id_posto,
+        triage_status=triage_status,
+        ai_verdict=ai_verdict,
+        ai_priority=ai_priority,
+        min_confidence=min_confidence,
+        search=search,
+        only_open_alerts=only_open_alerts,
+        sort_by=sort_by,
+        limit=limit,
+    )
+
+
+@audit_router.get("/ai/cases/{case_key}")
+def get_audit_ai_case_detail(
+    case_key: str,
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Retorna dossie completo de um caso (parecer IA + perfil 360 + alertas vinculados)."""
+    detail = AuditAIOrchestrator(store, gemini_client=gemini).get_case_detail(case_key)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Caso de auditoria IA nao encontrado.")
+    return detail
+
+
+@audit_router.post("/ai/triage")
+async def run_audit_ai_triage(
+    payload: AiTriageRequest = AiTriageRequest(),
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Consolida alertas abertos e executa triagem em lote com Google Gemini API."""
+    try:
+        return await AuditAIOrchestrator(store, gemini_client=gemini).triage_cases(
+            limit=payload.limit,
+            id_posto=payload.id_posto,
+            case_keys=payload.case_keys,
+            only_pending=payload.only_pending,
+            force_reanalyze=payload.force_reanalyze,
+            min_alerts=payload.min_alerts,
+            batch_size=payload.batch_size,
+        )
+    except GeminiAuditError as exc:
+        http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else (
+            status.HTTP_429_TOO_MANY_REQUESTS if exc.status_code == 429 else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=http_code, detail=str(exc)) from exc
+
+
+@audit_router.post("/ai/cases/bulk-apply")
+def bulk_apply_ai_cases(
+    payload: BulkApplyAiCasesRequest,
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Aprova em 1 clique varios casos selecionados, resolvendo todos os alertas vinculados."""
+    return AuditAIOrchestrator(store).bulk_apply_cases(
+        payload.case_keys,
+        actor=payload.actor,
+        status_override=payload.status_override,
+        note_override=payload.note_override,
+    )
+
+
+@audit_router.post("/ai/cases/{case_key}/apply")
+def apply_ai_case_decision(
+    case_key: str,
+    payload: ApplyAiCaseRequest = ApplyAiCaseRequest(),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Aprova em 1 clique a decisao sugerida pela IA (ou ajuste manual) para todos os alertas do caso."""
+    try:
+        return AuditAIOrchestrator(store).apply_case_decision(
+            case_key,
+            actor=payload.actor,
+            status_override=payload.status_override,
+            note_override=payload.note_override,
+            mark_as_fleet_override=payload.mark_as_fleet_override,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@audit_router.post("/ai/cases/{case_key}/reject")
+def reject_ai_case(
+    case_key: str,
+    payload: RejectAiCaseRequest = RejectAiCaseRequest(),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Rejeita a sugestao da IA e mantem os alertas abertos para revisao manual."""
+    try:
+        return AuditAIOrchestrator(store).reject_case_suggestion(case_key, actor=payload.actor)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@audit_router.post("/ai/chat")
+async def chat_with_audit_copilot(
+    payload: AiChatRequest,
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Chat Copiloto de Auditoria com contexto real sanitizado (LGPD) via Google Gemini."""
+    try:
+        return await AuditAIOrchestrator(store, gemini_client=gemini).ask_copilot(
+            payload.question,
+            history=[m.model_dump() for m in payload.history],
+            id_posto=payload.id_posto,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except GeminiAuditError as exc:
+        http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else (
+            status.HTTP_429_TOO_MANY_REQUESTS if exc.status_code == 429 else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=http_code, detail=str(exc)) from exc
+
+
+# -- Dossie "Rede do Frentista" (Grafo Frentista <-> Multiplas Contas) --------
+
+
+@audit_router.get("/attendants/networks")
+def list_attendant_networks(
+    id_posto: Optional[int] = Query(default=None, ge=1),
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    min_accounts: int = Query(default=1, ge=1, le=50),
+    risk_level: Optional[Literal["critico", "alto", "moderado", "baixo"]] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Lista redes de contas concentradas por frentista, somando R$ de descontos e risco consolidado."""
+    return AuditEngine(store).get_attendant_networks(
+        id_posto=id_posto,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+        min_accounts=min_accounts,
+        risk_level=risk_level,
+        search=search,
+        limit=limit,
+    )
+
+
+@audit_router.get("/attendants/networks/{attendant_key}")
+def get_attendant_network_detail(
+    attendant_key: str,
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Retorna o Dossie completo da Rede de um Frentista (contas vinculadas, timeline e parecer IA)."""
+    detail = AuditEngine(store).get_attendant_network_detail(
+        attendant_key,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rede de frentista nao encontrada.")
+    return detail
+
+
+@audit_router.post("/ai/attendant-network/{attendant_key}/analyze")
+async def analyze_attendant_network_with_ai(
+    attendant_key: str,
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Executa analise forense da Rede do Frentista com Google Gemini e grava parecer + roteiro CFTV."""
+    try:
+        return await AuditAIOrchestrator(store, gemini_client=gemini).analyze_attendant_network_by_key(attendant_key)
+    except KeyError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except GeminiAuditError as exc:
+        http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else (
+            status.HTTP_429_TOO_MANY_REQUESTS if exc.status_code == 429 else status.HTTP_502_BAD_GATEWAY
+        )
+        raise HTTPException(status_code=http_code, detail=str(exc)) from exc
 
 
 def create_audit_app() -> FastAPI:

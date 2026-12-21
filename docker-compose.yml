@@ -1,0 +1,25 @@
+services:
+  gas4u:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rede-lisboa-gas4u
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8085}:8085"
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Recife
+      - INTELLIGENCE_DB_PATH=/app/data/intelligence.db
+      - POSTOS_GASFORYOU_PATH=/app/data/postos_gasforyou.json
+      - ENABLE_DAILY_SCHEDULER=true
+      - DAILY_RUN_HOUR=7
+      - DAILY_RUN_MINUTE=0
+      - DAILY_AI_TRIAGE_LIMIT=15
+      - DAILY_AI_BRIEFING=true
+    volumes:
+      - gas4u_data:/app/data
+
+volumes:
+  gas4u_data:

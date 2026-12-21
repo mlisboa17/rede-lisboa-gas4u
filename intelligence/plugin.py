@@ -23,11 +23,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import HTMLResponse
 
 from gasforyou_router import router as gasforyou_router
-from intelligence.audit_router import audit_router, get_audit_store, require_audit_access
+from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, GeminiAuditError
+from intelligence.audit_router import audit_router, get_audit_store, get_gemini_client, require_audit_access
 from intelligence.briefing import build_daily_briefing, render_markdown, render_whatsapp_text
 from intelligence.commercial_router import commercial_router, get_commercial_store
 from intelligence.storage import IntelligenceStore
@@ -65,6 +66,18 @@ def mount_gas4u(
     if include_gasforyou_api:
         app.include_router(gasforyou_router)
 
+    @app.get("/health", tags=["Operacao"], include_in_schema=False)
+    def gas4u_health(store: IntelligenceStore = Depends(get_audit_store)) -> dict[str, Any]:
+        """Healthcheck publico sem PII para EasyPanel / Coolify / Docker / load balancers."""
+        db_ok = False
+        try:
+            with store.connect() as conn:
+                conn.execute("SELECT 1").fetchone()
+            db_ok = True
+        except Exception:
+            db_ok = False
+        return {"status": "ok" if db_ok else "degraded", "service": "gas4u", "db_ok": db_ok}
+
     if include_audit:
         app.include_router(audit_router)
 
@@ -92,6 +105,48 @@ def mount_gas4u(
                 "briefing": briefing,
                 "whatsapp_text": render_whatsapp_text(briefing),
                 "markdown": render_markdown(briefing),
+            }
+
+        @app.post(
+            "/briefing/ai-summary",
+            tags=["Resumo Executivo Matinal"],
+            dependencies=[Depends(require_audit_access)],
+        )
+        async def briefing_ai_summary(
+            target_date: Optional[date] = Query(
+                default=None, description="Data YYYY-MM-DD (padrao: ultimo dia no banco)."
+            ),
+            id_posto: Optional[int] = Query(
+                default=None, description="Filtra o briefing para um unico posto (ex.: 425)."
+            ),
+            store: IntelligenceStore = Depends(get_audit_store),
+            gemini: GeminiAuditClient = Depends(get_gemini_client),
+        ) -> dict[str, Any]:
+            """Gera o Parecer Investigativo Matinal com Google Gemini e devolve briefing + WhatsApp atualizados."""
+            base_briefing = build_daily_briefing(store, target_date=target_date, id_posto=id_posto)
+            try:
+                narrative = await AuditAIOrchestrator(store, gemini_client=gemini).generate_briefing_ai_narrative(
+                    base_briefing,
+                    id_posto=id_posto,
+                )
+            except GeminiAuditError as exc:
+                http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else (
+                    status.HTTP_429_TOO_MANY_REQUESTS if exc.status_code == 429 else status.HTTP_502_BAD_GATEWAY
+                )
+                raise HTTPException(status_code=http_code, detail=str(exc)) from exc
+
+            full_briefing = build_daily_briefing(
+                store,
+                target_date=target_date,
+                id_posto=id_posto,
+                ai_narrative=narrative,
+            )
+            return {
+                "status": "ok",
+                "narrativa_ia": narrative,
+                "briefing": full_briefing,
+                "whatsapp_text": render_whatsapp_text(full_briefing),
+                "markdown": render_markdown(full_briefing),
             }
 
     if include_ui:

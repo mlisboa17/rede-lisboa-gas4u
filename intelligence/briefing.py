@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
+from intelligence.ai_auditor import AuditAIOrchestrator
 from intelligence.audit_engine import AuditEngine, _extract_alert_op_ids
 from intelligence.commercial_engine import CommercialEngine
 from intelligence.config import ROOT_DIR
@@ -61,6 +62,7 @@ def build_daily_briefing(
     target_date: Optional[date] = None,
     expected_stations: Optional[dict[int, str]] = None,
     id_posto: Optional[int] = None,
+    ai_narrative: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     """Monta o resumo executivo matinal completo para `target_date` (padrao: ultimo dia no banco)."""
     all_stations_map = expected_stations if expected_stations is not None else _load_expected_stations()
@@ -194,9 +196,10 @@ def build_daily_briefing(
         if ops_7d == 0:
             postos_zerados_7d.append(item)
 
-    # Dashboards consolidados dos 2 motores
+    # Dashboards consolidados dos 2 motores + fila de casos IA
     audit_dash = AuditEngine(store).get_dashboard(id_posto=id_posto)
     comm_dash = CommercialEngine(store).get_dashboard(reference_date=target_date, id_posto=id_posto)
+    ai_status = AuditAIOrchestrator(store).get_status()
 
     # Impacto financeiro do mes corrente por posto
     mes_financeiro = [
@@ -253,6 +256,15 @@ def build_daily_briefing(
                 }
                 for a in day_alerts[:30]
             ],
+        },
+        "auditoria_ia": {
+            "ia_configurada": bool((ai_status.get("ia") or {}).get("configurado")),
+            "model": (ai_status.get("ia") or {}).get("model"),
+            "casos_abertos": ai_status.get("casos_abertos", 0),
+            "reducao_fila_pct": ai_status.get("reducao_fila_pct", 0.0),
+            "casos_analisados_pendentes_aprovacao": ai_status.get("casos_analisados_pendentes_aprovacao", 0),
+            "sugestoes_por_veredito": ai_status.get("sugestoes_por_veredito") or {},
+            "narrativa_ia": ai_narrative,
         },
         "comercial": {
             "clientes_elegiveis": comm_dash["total_clientes"],
@@ -324,6 +336,24 @@ def render_whatsapp_text(b: dict[str, Any]) -> str:
         lines.append(
             f"• 🎯 Maior foco no mês: *{top1['id_posto']} {top1['posto_nome']}* ({_fmt_brl(top1['total_desconto_rs'])} em {top1['qtd_alertas']} alertas)"
         )
+
+    ai_sec = b.get("auditoria_ia") or {}
+    if ai_sec.get("casos_abertos"):
+        lines.append(
+            f"• 🤖 Casos consolidados IA: *{_fmt_int(ai_sec['casos_abertos'])} casos* "
+            f"(prontos p/ 1 clique: {_fmt_int(ai_sec.get('casos_analisados_pendentes_aprovacao', 0))})"
+        )
+
+    narr = ai_sec.get("narrativa_ia")
+    if isinstance(narr, dict) and (narr.get("resumo_whatsapp") or narr.get("manchete")):
+        lines.extend(["", "🤖 *PARECER INVESTIGATIVO DA IA (GEMINI)*"])
+        if narr.get("manchete"):
+            lines.append(f"• *{narr['manchete']}*")
+        if narr.get("resumo_whatsapp"):
+            lines.append(narr["resumo_whatsapp"].strip())
+        elif narr.get("top_acoes_hoje"):
+            for ac in narr["top_acoes_hoje"][:3]:
+                lines.append(f"• 👉 {ac}")
 
     lines.extend(
         [
@@ -414,6 +444,26 @@ def render_markdown(b: dict[str, Any]) -> str:
         for a in au["destaques_do_dia"]:
             lines.append(f"- **#{a['id']} [{a['severity'].upper()}] `{a['rule_code']}`** (Posto `{a['id_posto']}`): {a['summary']}")
         lines.append("")
+
+    narr_md = (b.get("auditoria_ia") or {}).get("narrativa_ia")
+    if isinstance(narr_md, dict) and narr_md.get("manchete"):
+        lines.extend(
+            [
+                "### 🤖 Parecer Investigativo da IA (Gemini)",
+                "",
+                f"**{narr_md['manchete']}**",
+                "",
+            ]
+        )
+        if narr_md.get("diagnostico_executivo"):
+            lines.append(narr_md["diagnostico_executivo"])
+            lines.append("")
+        if narr_md.get("top_acoes_hoje"):
+            lines.append("**Ações prioritárias para hoje:**")
+            lines.append("")
+            for ac in narr_md["top_acoes_hoje"]:
+                lines.append(f"- {ac}")
+            lines.append("")
 
     lines.extend(
         [

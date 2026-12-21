@@ -20,8 +20,9 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from intelligence.commercial_engine import CommercialEngine
-from intelligence.customer_enrichment import enrich_customers_from_csv_text
+from intelligence.customer_enrichment import enrich_customers_from_csv_text, sync_customers_from_webposto_api
 from intelligence.storage import IntelligenceStore
+from intelligence.webposto_api_client import WebPostoApiError
 
 
 def get_commercial_store() -> IntelligenceStore:
@@ -409,6 +410,40 @@ def upload_customers_enrichment_csv(
     if payload.rerun_commercial:
         result["commercial_rerun"] = CommercialEngine(store).run(reference_date=payload.reference_date)
     return {"status": "ok", **result}
+
+
+@commercial_router.post("/customers/sync-webposto")
+async def sync_customers_webposto(
+    default_ddd: str = Query(default="81", min_length=2, max_length=2),
+    rerun_commercial: bool = Query(default=True),
+    reference_date: Optional[date] = Query(default=None),
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> dict[str, Any]:
+    """Puxa cadastro de clientes via `/INTEGRACAO/V1/CLIENTES` do WebPosto para enriquecer telefones/CPFs."""
+    try:
+        res = await sync_customers_from_webposto_api(
+            store,
+            default_ddd=default_ddd,
+            rerun_commercial=rerun_commercial,
+            reference_date=reference_date,
+        )
+    except WebPostoApiError as exc:
+        http_code = status.HTTP_400_BAD_REQUEST if exc.status_code is None else status.HTTP_502_BAD_GATEWAY
+        raise HTTPException(status_code=http_code, detail=str(exc)) from exc
+    return {"status": "ok", **res}
+
+
+@commercial_router.get("/xray/customer/{id_tx_pessoa}")
+def commercial_customer_xray(
+    id_tx_pessoa: str,
+    reference_date: Optional[date] = Query(default=None),
+    store: IntelligenceStore = Depends(get_commercial_store),
+) -> dict[str, Any]:
+    """Ficha Raio-X 360 comercial do cliente (sem vazar dados de auditoria ou frentistas)."""
+    data = CommercialEngine(store).get_customer_xray(id_tx_pessoa, reference_date=reference_date)
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cliente nao encontrado.")
+    return data
 
 
 @commercial_router.post("/campaigns/{campaign_id}/status")

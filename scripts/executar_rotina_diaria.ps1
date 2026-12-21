@@ -12,7 +12,9 @@
 param(
     [int]$SyncDays = 2,
     [int]$LookbackDays = 30,
-    [switch]$SkipSync
+    [int]$AiTriageLimit = 15,
+    [switch]$SkipSync,
+    [switch]$SkipAi
 )
 
 $ErrorActionPreference = "Stop"
@@ -52,6 +54,12 @@ $LogFile = Join-Path $LogsDir "daily_$TodayTag.log"
 $ArgsList = @("-m", "intelligence.run_daily", "--sync-days", "$SyncDays", "--lookback-days", "$LookbackDays", "--print-whatsapp")
 if ($SkipSync) {
     $ArgsList += "--skip-sync"
+}
+if (-not $SkipAi -and ($env:GEMINI_API_KEY -or $env:GOOGLE_API_KEY)) {
+    if ($AiTriageLimit -gt 0) {
+        $ArgsList += @("--ai-triage-limit", "$AiTriageLimit")
+    }
+    $ArgsList += "--ai-briefing"
 }
 
 $StartStamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"

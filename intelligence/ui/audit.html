@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,76 +19,378 @@
       --low: #22c55e;
       --info: #38bdf8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
     }
+
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 16px 24px;
-      display: flex; flex-wrap: wrap; gap: 12px;
-      align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .brand-icon {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: rgba(249, 115, 22, 0.16); border: 1px solid rgba(249, 115, 22, 0.4);
-      display: flex; align-items: center; justify-content: center; font-size: 20px;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(249, 115, 22, 0.16);
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
     }
-    .brand h1 { font-size: 18px; font-weight: 700; }
-    .brand small { color: var(--muted); font-size: 12px; display: block; }
-    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+      display: block;
+    }
+
+    .nav-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     .nav-pill {
-      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      text-decoration: none; color: var(--muted); border: 1px solid transparent;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--muted);
+      border: 1px solid transparent;
       transition: all 0.15s;
     }
-    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
-    .nav-pill.active { color: #fed7aa; background: rgba(249, 115, 22, 0.18); border-color: rgba(249, 115, 22, 0.45); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .toast-stack {
-      position: fixed; right: 20px; bottom: 20px; z-index: 90;
-      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+
+    .nav-pill:hover {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border);
     }
+
+    .nav-pill.active {
+      color: #fed7aa;
+      background: rgba(249, 115, 22, 0.18);
+      border-color: rgba(249, 115, 22, 0.45);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .toast-stack {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
     .toast {
-      background: #132035; border: 1px solid #334b70; color: var(--text);
-      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45); pointer-events: auto;
+      background: #132035;
+      border: 1px solid #334b70;
+      color: var(--text);
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
       animation: toastIn 0.2s ease-out;
     }
-    .toast.ok { border-color: rgba(34, 197, 94, 0.6); color: #bbf7d0; }
-    .toast.warn { border-color: rgba(245, 158, 11, 0.6); color: #fde68a; }
-    .toast.err { border-color: rgba(239, 68, 68, 0.6); color: #fecaca; }
-    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .toast.ok {
+      border-color: rgba(34, 197, 94, 0.6);
+      color: #bbf7d0;
+    }
+
+    .toast.warn {
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fde68a;
+    }
+
+    .toast.err {
+      border-color: rgba(239, 68, 68, 0.6);
+      color: #fecaca;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
     .link-btn {
-      background: none; border: none; color: #93c5fd; padding: 0; font: inherit;
-      font-weight: 700; cursor: pointer; text-align: left; text-decoration: underline dotted;
+      background: none;
+      border: none;
+      color: #93c5fd;
+      padding: 0;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      text-decoration: underline dotted;
     }
-    .link-btn:hover { background: none; color: #bfdbfe; }
+
+    .link-btn:hover {
+      background: none;
+      color: #bfdbfe;
+    }
+
     .tab-count {
-      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
-      font-size: 11px; background: rgba(148, 163, 184, 0.16); color: var(--text);
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
     }
-    button, .btn {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 13px; font-size: 13px; font-weight: 600;
-      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+
+    .bulk-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: rgba(249, 115, 22, 0.12);
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      border-radius: 10px;
+      padding: 9px 14px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .chart-box {
+      background: #0a101d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+
+    .chart-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .chart-title h3 {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .hm-table {
+      border-collapse: separate;
+      border-spacing: 3px;
+      width: 100%;
+      min-width: 720px;
+    }
+
+    .hm-table th {
+      font-size: 10px;
+      color: var(--muted);
+      text-align: center;
+      padding: 3px 2px;
+      border: none;
+    }
+
+    .hm-table td {
+      padding: 0;
+      border: none;
+    }
+
+    .hm-day {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      padding-right: 8px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .hm-cell {
+      height: 26px;
+      min-width: 24px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.88);
+      transition: transform 0.12s;
+    }
+
+    .hm-cell:hover {
+      transform: scale(1.12);
+      outline: 1px solid #fff;
+      z-index: 2;
+    }
+
+    .xray-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .xray-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .xray-kpi label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: block;
+    }
+
+    .xray-kpi .v {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    .hour-bars {
+      display: grid;
+      grid-template-columns: repeat(24, 1fr);
+      gap: 3px;
+      align-items: end;
+      height: 74px;
+      padding-top: 10px;
+    }
+
+    .h-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .h-bar {
+      width: 100%;
+      background: linear-gradient(180deg, #f97316, #ef4444);
+      border-radius: 3px 3px 0 0;
+      min-height: 2px;
+    }
+
+    .h-lbl {
+      font-size: 9px;
+      color: var(--muted);
+    }
+
+    button,
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       transition: background 0.15s, border-color 0.15s;
     }
-    button:hover, .btn:hover { background: #202c44; border-color: #3b4f73; }
-    .btn-primary { background: var(--accent); color: #0b0f19; border-color: var(--accent); }
-    .btn-primary:hover { background: #fb923c; border-color: #fb923c; }
-    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
-    .btn-ok { background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.45); }
-    .btn-warn { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.45); }
 
-    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+    button:hover,
+    .btn:hover {
+      background: #202c44;
+      border-color: #3b4f73;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0b0f19;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #fb923c;
+      border-color: #fb923c;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .btn-ok {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .btn-warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+
     .banner {
       background: rgba(249, 115, 22, 0.08);
       border: 1px solid rgba(249, 115, 22, 0.28);
@@ -96,26 +399,57 @@
       font-size: 13px;
       color: #fed7aa;
       margin-bottom: 18px;
-      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
+
     .kpis {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 14px;
       margin-bottom: 20px;
     }
+
     .kpi {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 16px;
     }
-    .kpi label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi .val { font-size: 28px; font-weight: 700; margin-top: 6px; }
-    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .val.high { color: var(--high); }
-    .val.accent { color: var(--accent); }
-    .val.ok { color: var(--low); }
+
+    .kpi label {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .kpi .val {
+      font-size: 28px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .kpi .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .val.high {
+      color: var(--high);
+    }
+
+    .val.accent {
+      color: var(--accent);
+    }
+
+    .val.ok {
+      color: var(--low);
+    }
 
     .grid-2 {
       display: grid;
@@ -123,7 +457,12 @@
       gap: 16px;
       margin-bottom: 20px;
     }
-    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    @media (max-width: 960px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
 
     .panel {
       background: var(--surface);
@@ -131,122 +470,650 @@
       border-radius: 12px;
       padding: 18px;
     }
+
     .panel-head {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
-    .panel h2 { font-size: 15px; font-weight: 700; }
+
+    .panel h2 {
+      font-size: 15px;
+      font-weight: 700;
+    }
 
     .bar-row {
-      display: grid; grid-template-columns: 210px 1fr 78px; gap: 10px;
-      align-items: center; padding: 7px 6px; border-radius: 8px;
-      cursor: pointer; transition: background 0.12s;
+      display: grid;
+      grid-template-columns: 210px 1fr 78px;
+      gap: 10px;
+      align-items: center;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.12s;
     }
-    .bar-row:hover { background: var(--surface-2); }
-    .bar-label { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .bar-track { height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; background: linear-gradient(90deg, #f97316, #ef4444); border-radius: 999px; }
-    .bar-num { font-size: 12px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-    .rule-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .bar-row:hover {
+      background: var(--surface-2);
+    }
+
+    .bar-label {
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-track {
+      height: 10px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f97316, #ef4444);
+      border-radius: 999px;
+    }
+
+    .bar-num {
+      font-size: 12px;
+      text-align: right;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rule-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
     .chip {
-      background: var(--surface-2); border: 1px solid var(--border);
-      padding: 8px 12px; border-radius: 10px; font-size: 12px; cursor: pointer;
-      display: flex; align-items: center; gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
-    .chip:hover, .chip.active { border-color: var(--accent); background: rgba(249, 115, 22, 0.14); }
-    .chip strong { color: var(--accent); font-size: 14px; }
 
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); }
-    .tab.active { background: rgba(249, 115, 22, 0.14); border-color: rgba(249, 115, 22, 0.4); color: #fed7aa; }
+    .chip:hover,
+    .chip.active {
+      border-color: var(--accent);
+      background: rgba(249, 115, 22, 0.14);
+    }
+
+    .chip strong {
+      color: var(--accent);
+      font-size: 14px;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+    }
+
+    .tab.active {
+      background: rgba(249, 115, 22, 0.14);
+      border-color: rgba(249, 115, 22, 0.4);
+      color: #fed7aa;
+    }
 
     .filters {
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
     }
+
     .global-filters {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 12px 16px;
       margin-bottom: 18px;
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
     }
-    .filter-group {
-      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-    }
-    .filter-label {
-      font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;
-    }
-    .preset-btn {
-      padding: 6px 10px; font-size: 12px; border-radius: 999px;
-    }
-    .preset-btn.active {
-      background: rgba(249, 115, 22, 0.2); border-color: var(--accent); color: #fed7aa;
-    }
-    .btn-ghost {
-      background: transparent; border: 1px dashed var(--border); color: var(--muted); padding: 7px 11px; font-size: 12px;
-    }
-    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(249, 115, 22, 0.08); }
-    select, input[type="text"], input[type="date"], input[type="search"], input[type="number"] {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 7px 10px; font-size: 13px;
-    }
-    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
 
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th {
-      text-align: left; padding: 10px; color: var(--muted); font-size: 11px;
-      text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border);
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
     }
-    td { padding: 10px; border-bottom: 1px solid rgba(37, 50, 74, 0.55); vertical-align: middle; }
-    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .filter-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .preset-btn {
+      padding: 6px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+    }
+
+    .preset-btn.active {
+      background: rgba(249, 115, 22, 0.2);
+      border-color: var(--accent);
+      color: #fed7aa;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      padding: 7px 11px;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: rgba(249, 115, 22, 0.08);
+    }
+
+    select,
+    input[type="text"],
+    input[type="date"],
+    input[type="search"],
+    input[type="number"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(37, 50, 74, 0.55);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
 
     .badge {
-      display: inline-block; padding: 3px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
     }
-    .sev-alta { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
-    .sev-investigar { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
-    .sev-atencao { background: rgba(56, 189, 248, 0.18); color: #bae6fd; }
-    .st-aberta { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
-    .st-em_analise { background: rgba(245, 158, 11, 0.16); color: #fde68a; }
-    .st-justificada_frota, .st-justificada_outro { background: rgba(34, 197, 94, 0.16); color: #86efac; }
-    .st-confirmada { background: rgba(239, 68, 68, 0.3); color: #fecaca; }
+
+    .sev-alta {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+    }
+
+    .sev-investigar {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+    }
+
+    .sev-atencao {
+      background: rgba(56, 189, 248, 0.18);
+      color: #bae6fd;
+    }
+
+    .st-aberta {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+    }
+
+    .st-em_analise {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+
+    .st-justificada_frota,
+    .st-justificada_outro {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+    }
+
+    .st-confirmada {
+      background: rgba(239, 68, 68, 0.3);
+      color: #fecaca;
+    }
 
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
-      display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
     }
-    .modal-backdrop.open { display: flex; }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
     .modal {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      max-width: 1140px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 1140px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
     }
-    .modal h3 { font-size: 17px; margin-bottom: 6px; }
+
+    .modal h3 {
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+
     .evidence-box {
-      background: #0a0f1a; border: 1px solid var(--border); border-radius: 10px;
-      padding: 12px; margin: 14px 0; overflow-x: auto;
+      background: #0a0f1a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin: 14px 0;
+      overflow-x: auto;
     }
-    .workflow-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin: 12px 0; }
-    .workflow-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .empty { text-align: center; color: var(--muted); padding: 32px; font-size: 14px; }
-    .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--high); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
-    .ok-bar { background: rgba(34, 197, 94, 0.14); border: 1px solid var(--low); color: #bbf7d0; padding: 10px 14px; border-radius: 8px; margin-top: 10px; display: none; font-size: 13px; }
+
+    .workflow-grid {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .workflow-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 32px;
+      font-size: 14px;
+    }
+
+    .err-bar {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--high);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .ok-bar {
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid var(--low);
+      color: #bbf7d0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-top: 10px;
+      display: none;
+      font-size: 13px;
+    }
+
     .dropzone {
-      border: 2px dashed #3b4f73; border-radius: 12px; padding: 22px; text-align: center;
-      background: rgba(24, 33, 51, 0.6); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+      border: 2px dashed #3b4f73;
+      border-radius: 12px;
+      padding: 22px;
+      text-align: center;
+      background: rgba(24, 33, 51, 0.6);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
       margin-bottom: 16px;
     }
-    .dropzone.dragover { border-color: var(--accent); background: rgba(249, 115, 22, 0.12); }
-    .dropzone h3 { font-size: 15px; margin-bottom: 6px; }
-    .dropzone p { font-size: 12px; color: var(--muted); }
-    .upload-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin-top: 12px; }
-    .money { color: #fde68a; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(249, 115, 22, 0.12);
+    }
+
+    .dropzone h3 {
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+
+    .dropzone p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .upload-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      margin-top: 12px;
+    }
+
+    .money {
+      color: #fde68a;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Copiloto IA (Gemini) */
+    .ai-hero {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(249, 115, 22, 0.10));
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .ai-hero-info h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .ai-hero-info p {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .ai-hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-ai {
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      border: 1px solid #8b5cf6;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .btn-ai:hover {
+      filter: brightness(1.08);
+    }
+
+    .btn-ai:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    .ai-mini-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .ai-mini-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .ai-mini-kpi label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .ai-mini-kpi .v {
+      font-size: 18px;
+      font-weight: 800;
+    }
+
+    .ai-mini-kpi .s {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .ai-badge.confirmada {
+      background: rgba(239, 68, 68, 0.18);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+
+    .ai-badge.em_analise {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+
+    .ai-badge.justificada_frota,
+    .ai-badge.justificada_outro {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.45);
+    }
+
+    .ai-badge.pendente {
+      background: rgba(148, 163, 184, 0.16);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+
+    .ai-conf {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.15);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .ai-prio-critica { color: #fca5a5; font-weight: 800; }
+    .ai-prio-alta { color: #fdba74; font-weight: 700; }
+    .ai-prio-media { color: #fde68a; font-weight: 600; }
+    .ai-prio-baixa { color: #86efac; font-weight: 600; }
+
+    .ai-profile-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .ai-profile-chip {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .ai-profile-chip span {
+      display: block;
+      color: var(--muted);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      margin-bottom: 2px;
+    }
+
+    .ai-progress {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(124, 58, 237, 0.16);
+      border: 1px solid rgba(167, 139, 250, 0.45);
+      color: #e9d5ff;
+    }
+
+    .chat-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chat-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chat-chip {
+      background: rgba(124, 58, 237, 0.14);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      color: #ddd6fe;
+      font-size: 12px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .chat-chip:hover {
+      background: rgba(124, 58, 237, 0.28);
+    }
+
+    .chat-feed {
+      background: #0a101d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-height: 320px;
+      max-height: 520px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .chat-msg {
+      max-width: 88%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .chat-msg.user {
+      align-self: flex-end;
+      background: rgba(249, 115, 22, 0.18);
+      border: 1px solid rgba(249, 115, 22, 0.45);
+      color: #ffedd5;
+    }
+
+    .chat-msg.assistant {
+      align-self: flex-start;
+      background: rgba(124, 58, 237, 0.12);
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      color: var(--text);
+    }
+
+    .chat-msg-refs {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chat-composer {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .chat-composer input {
+      flex: 1;
+      min-width: 240px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+    }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
@@ -263,6 +1130,7 @@
       <a class="nav-pill" href="/briefing/ui">📋 Briefing</a>
     </nav>
     <div class="actions">
+      <button class="btn-ai" onclick="switchTab('ai')">🤖 Triagem IA</button>
       <button onclick="openUploadTab()">🔌 Frentistas (WebPosto API / CSV)</button>
       <button onclick="openKeyModal()">🔑 Chave API</button>
       <button onclick="exportCsv()">📥 Exportar CSV</button>
@@ -273,7 +1141,8 @@
   <main>
     <div id="errBar" class="err-bar"></div>
     <div class="banner">
-      <span>⚠️ <strong>Governança:</strong> Alertas sinalizam anomalias para verificação humana no WebPosto/CFTV — <strong>não</strong> constituem prova de fraude ou culpa.</span>
+      <span>⚠️ <strong>Governança:</strong> Alertas sinalizam anomalias para verificação humana no WebPosto/CFTV —
+        <strong>não</strong> constituem prova de fraude ou culpa.</span>
       <span id="frentistaNotice"></span>
     </div>
 
@@ -299,12 +1168,30 @@
     </section>
 
     <section class="kpis" id="kpis">
-      <div class="kpi"><label>Abastecimentos Analisados</label><div class="val" id="kTotalOps">—</div><div class="sub">Base histórica sincronizada</div></div>
-      <div class="kpi"><label>💰 Descontos em Alertas</label><div class="val high" id="kDescRs">—</div><div class="sub" id="kDescSub">Ops únicas: —</div></div>
-      <div class="kpi"><label>Ocorrências Pendentes</label><div class="val accent" id="kPendentes">—</div><div class="sub" id="kConcluidos">Concluídas: —</div></div>
-      <div class="kpi"><label>Alta Prioridade (Abertas)</label><div class="val high" id="kAlta">—</div><div class="sub" id="kInvestigar">Investigar: —</div></div>
-      <div class="kpi"><label>Contas c/ Repetição</label><div class="val" id="kCpfs">—</div><div class="sub">3x ou mais no mesmo dia</div></div>
-      <div class="kpi"><label>Cobertura Frentista</label><div class="val" id="kFrentPct">—</div><div class="sub">Via CSV / WebPosto_API</div></div>
+      <div class="kpi"><label>Abastecimentos Analisados</label>
+        <div class="val" id="kTotalOps">—</div>
+        <div class="sub">Base histórica sincronizada</div>
+      </div>
+      <div class="kpi"><label>💰 Descontos em Alertas</label>
+        <div class="val high" id="kDescRs">—</div>
+        <div class="sub" id="kDescSub">Ops únicas: —</div>
+      </div>
+      <div class="kpi"><label>Ocorrências Pendentes</label>
+        <div class="val accent" id="kPendentes">—</div>
+        <div class="sub" id="kConcluidos">Concluídas: —</div>
+      </div>
+      <div class="kpi"><label>Alta Prioridade (Abertas)</label>
+        <div class="val high" id="kAlta">—</div>
+        <div class="sub" id="kInvestigar">Investigar: —</div>
+      </div>
+      <div class="kpi"><label>Contas c/ Repetição</label>
+        <div class="val" id="kCpfs">—</div>
+        <div class="sub">3x ou mais no mesmo dia</div>
+      </div>
+      <div class="kpi"><label>Cobertura Frentista</label>
+        <div class="val" id="kFrentPct">—</div>
+        <div class="sub">Via CSV / WebPosto_API</div>
+      </div>
     </section>
 
     <section class="grid-2">
@@ -325,13 +1212,254 @@
     </section>
 
     <section class="panel">
-      <div class="tabs">
-        <button class="tab active" id="tabAlertsBtn" onclick="switchTab('alerts')">Ocorrências de Auditoria<span class="tab-count" id="cntAlerts">0</span></button>
-        <button class="tab" id="tabFinanceBtn" onclick="switchTab('finance')">💰 Impacto Financeiro (Posto × Mês)<span class="tab-count" id="cntFinance">0</span></button>
-        <button class="tab" id="tabRankingBtn" onclick="switchTab('ranking')">👷 Ranking de Frentistas & Sync WebPosto<span class="tab-count" id="cntRanking">0</span></button>
+      <div class="tabs" style="flex-wrap:wrap;">
+        <button class="tab active" id="tabAiBtn" onclick="switchTab('ai')">🤖 Triagem IA (Casos)<span
+            class="tab-count" id="cntAi">0</span></button>
+        <button class="tab" id="tabNetworkBtn" onclick="switchTab('network')">🕸️ Rede do Frentista<span
+            class="tab-count" id="cntNetwork">0</span></button>
+        <button class="tab" id="tabChatBtn" onclick="switchTab('chat')">💬 Chat Copiloto IA</button>
+        <button class="tab" id="tabAlertsBtn" onclick="switchTab('alerts')">Ocorrências de Auditoria<span
+            class="tab-count" id="cntAlerts">0</span></button>
+        <button class="tab" id="tabAnalyticsBtn" onclick="switchTab('analytics')">📊 Tendências & Turnos</button>
+        <button class="tab" id="tabFinanceBtn" onclick="switchTab('finance')">💰 Impacto Financeiro<span
+            class="tab-count" id="cntFinance">0</span></button>
+        <button class="tab" id="tabRankingBtn" onclick="switchTab('ranking')">👷 Ranking de Frentistas<span
+            class="tab-count" id="cntRanking">0</span></button>
+        <button class="tab" id="tabHistoryBtn" onclick="switchTab('history')">📜 Histórico Concluídas<span
+            class="tab-count" id="cntHistory">0</span></button>
       </div>
 
-      <div id="tabAlerts">
+      <div id="tabAi">
+        <div class="ai-hero">
+          <div class="ai-hero-info">
+            <h3>🤖 Copiloto de Auditoria — Google Gemini <span id="aiStatusPill" class="ai-badge pendente">Verificando...</span></h3>
+            <p id="aiStatusText">Consolida alertas repetidos em dossiês únicos por conta/frentista e gera parecer estruturado para aprovação humana em 1 clique (LGPD: nenhum CPF completo ou telefone é enviado à IA).</p>
+          </div>
+          <div class="ai-hero-actions">
+            <select id="aiRunLimit" title="Quantidade de casos para analisar neste lote">
+              <option value="10">Analisar Top 10 casos</option>
+              <option value="20" selected>Analisar Top 20 casos</option>
+              <option value="50">Analisar Top 50 casos</option>
+            </select>
+            <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:5px; cursor:pointer;">
+              <input type="checkbox" id="aiForceReanalyze" /> Reanalisar já triados
+            </label>
+            <button onclick="consolidateAiCases()" title="Agrupa todos os alertas abertos em casos (sem gastar tokens)">📦 Consolidar</button>
+            <button class="btn-ai" id="aiRunBtn" onclick="runAiTriageBatch()">🤖 Rodar Triagem com IA</button>
+          </div>
+        </div>
+
+        <div class="ai-progress" id="aiProgressBar"></div>
+
+        <div class="ai-mini-kpis">
+          <div class="ai-mini-kpi">
+            <label>Redução da Fila</label>
+            <div class="v" id="aiKpiReduction">—</div>
+            <div class="s" id="aiKpiReductionSub">Alertas → Casos únicos</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Prontos p/ 1 Clique</label>
+            <div class="v" style="color:#c4b5fd;" id="aiKpiAnalyzed">0</div>
+            <div class="s">Analisados pelo Gemini</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Suspeita / Investigar</label>
+            <div class="v" style="color:#fca5a5;" id="aiKpiSuspect">0</div>
+            <div class="s" id="aiKpiSuspectSub">Confirmar ou CFTV</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Frota / Falso Positivo</label>
+            <div class="v" style="color:#86efac;" id="aiKpiBenign">0</div>
+            <div class="s">Sugeridos p/ justificar</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Aguardando IA</label>
+            <div class="v" style="color:#fde68a;" id="aiKpiPending">0</div>
+            <div class="s" id="aiKpiApprovedSub">Aprovados: 0</div>
+          </div>
+        </div>
+
+        <div class="filters">
+          <select id="aiPosto" onchange="loadAiCases()">
+            <option value="">Todos os postos</option>
+          </select>
+          <select id="aiTriageStatus" onchange="loadAiCases()">
+            <option value="">Todos status de triagem</option>
+            <option value="analisado">🤖 Analisados pela IA</option>
+            <option value="pendente_ia">⏳ Aguardando IA</option>
+            <option value="aprovado">✅ Já aprovados</option>
+            <option value="rejeitado">✖️ Rejeitados</option>
+          </select>
+          <select id="aiVerdict" onchange="loadAiCases()">
+            <option value="">Todos vereditos IA</option>
+            <option value="confirmada">🚨 Confirmada</option>
+            <option value="em_analise">🔎 Em Análise (CFTV)</option>
+            <option value="justificada_frota">🚚 Justificada (Frota)</option>
+            <option value="justificada_outro">✅ Justificada (Outro)</option>
+          </select>
+          <select id="aiPriority" onchange="loadAiCases()">
+            <option value="">Todas prioridades IA</option>
+            <option value="critica">🔥 Crítica</option>
+            <option value="alta">🔴 Alta</option>
+            <option value="media">🟡 Média</option>
+            <option value="baixa">🟢 Baixa</option>
+          </select>
+          <select id="aiMinConf" onchange="loadAiCases()">
+            <option value="">Qualquer confiança</option>
+            <option value="70">Confiança ≥ 70%</option>
+            <option value="85">Confiança ≥ 85%</option>
+          </select>
+          <select id="aiSort" onchange="loadAiCases()">
+            <option value="impact" selected>Ordenar: Maior impacto R$</option>
+            <option value="priority">Ordenar: Prioridade IA</option>
+            <option value="alerts">Ordenar: Mais alertas</option>
+            <option value="confidence">Ordenar: Maior confiança IA</option>
+            <option value="risk">Ordenar: Maior score</option>
+          </select>
+          <input type="search" id="aiSearch" placeholder="🔍 Buscar conta, posto, parecer IA..."
+            style="min-width:210px;" oninput="debounceAiCases()" />
+          <button class="btn-ok" onclick="selectHighConfBenignCases()" title="Marca automaticamente todos os casos listados que a IA sugeriu justificar com confiança >= 85%">🚚 Sel. Frota/Outro ≥85%</button>
+          <button class="btn-ghost" onclick="resetAiFilters()">🧹 Limpar</button>
+        </div>
+
+        <div class="bulk-bar" id="bulkAiBar">
+          <span id="bulkAiLabel"><strong>0</strong> casos selecionados</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="bulkAiActor" placeholder="Auditor (ex.: Marcio)" style="width:150px;" />
+            <button class="btn-ai" onclick="bulkApplyAiCases(null)">✅ Aprovar Sugestão da IA em Lote</button>
+            <button class="btn-ok" onclick="bulkApplyAiCases('justificada_frota')">🚚 Todos p/ Frota</button>
+            <button class="btn-ok" onclick="bulkApplyAiCases('justificada_outro')">✅ Justificar Todos</button>
+            <button class="btn-danger" onclick="bulkApplyAiCases('confirmada')">🚨 Confirmar Todos</button>
+            <button class="btn-ghost" onclick="clearAiSelection()">Limpar</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:30px;"><input type="checkbox" id="chkAllAi"
+                    onchange="toggleAllAiCases(this.checked)" title="Selecionar todos" /></th>
+                <th>Caso / Entidade</th>
+                <th>Posto</th>
+                <th>Alertas & Regras</th>
+                <th>Impacto (R$)</th>
+                <th>Sugestão da IA (Gemini)</th>
+                <th>Parecer & Próxima Ação</th>
+                <th style="width:170px;">Aprovação 1-Clique</th>
+              </tr>
+            </thead>
+            <tbody id="aiCasesBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabNetwork" style="display:none;">
+        <div class="ai-hero" style="background:linear-gradient(135deg, rgba(239,68,68,0.14), rgba(124,58,237,0.12)); border-color:rgba(248,113,113,0.4);">
+          <div class="ai-hero-info">
+            <h3>🕸️ Dossiê "Rede do Frentista" — Grafo Operador × Múltiplas Contas</h3>
+            <p>Agrupa <strong>todas as contas de clientes concentradas no mesmo frentista</strong> (≥40% de concentração ou vínculo direto em alertas) para enxergar o rombo consolidado em R$ por operador, repetições rápidas ≤10 min e gerar roteiro de CFTV/caixa com Google Gemini.</p>
+          </div>
+          <div class="ai-hero-actions">
+            <button onclick="loadAttendantNetworks()">↻ Recalcular Redes</button>
+          </div>
+        </div>
+
+        <div class="ai-mini-kpis">
+          <div class="ai-mini-kpi">
+            <label>Frentistas c/ Rede</label>
+            <div class="v" id="netKpiFrent">0</div>
+            <div class="s">Operadores com contas concentradas</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Redes Críticas / Altas</label>
+            <div class="v" style="color:#fca5a5;" id="netKpiCrit">0</div>
+            <div class="s" id="netKpiCritSub">Críticas: 0 | Altas: 0</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Contas Vinculadas</label>
+            <div class="v" style="color:#fde68a;" id="netKpiContas">0</div>
+            <div class="s">CPFs concentrados nesses operadores</div>
+          </div>
+          <div class="ai-mini-kpi">
+            <label>Desconto Total nas Redes</label>
+            <div class="v money" id="netKpiDesc">R$ 0,00</div>
+            <div class="s">Soma consolidada nos vínculos</div>
+          </div>
+        </div>
+
+        <div class="filters">
+          <select id="netPosto" onchange="loadAttendantNetworks()">
+            <option value="">Todos os postos</option>
+          </select>
+          <select id="netRisk" onchange="loadAttendantNetworks()">
+            <option value="">Todos níveis de risco</option>
+            <option value="critico">🔥 Crítico (≥75)</option>
+            <option value="alto">🔴 Alto (50–74)</option>
+            <option value="moderado">🟡 Moderado (25–49)</option>
+            <option value="baixo">🟢 Baixo (&lt;25)</option>
+          </select>
+          <select id="netMinAcc" onchange="loadAttendantNetworks()">
+            <option value="1">1+ conta concentrada</option>
+            <option value="2" selected>2+ contas concentradas</option>
+            <option value="3">3+ contas concentradas</option>
+            <option value="5">5+ contas concentradas</option>
+          </select>
+          <input type="search" id="netSearch" placeholder="🔍 Buscar frentista, posto ou ID da conta..."
+            style="min-width:230px;" oninput="debounceNetworks()" />
+          <button class="btn-ghost" onclick="resetNetworkFilters()">🧹 Limpar</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Frentista</th>
+                <th>Posto (Frentistas)</th>
+                <th>Contas Concentradas (Top Vínculos)</th>
+                <th>Desconto na Rede</th>
+                <th>Sinais (Alertas / ≤10m / Virada)</th>
+                <th>Risco Rede</th>
+                <th>Parecer IA</th>
+                <th style="width:170px;">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="networkBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tabChat" style="display:none;">
+        <div class="chat-shell">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <h3 style="font-size:15px;">💬 Chat Copiloto de Auditoria (Google Gemini)</h3>
+              <p style="font-size:12.5px; color:var(--muted); margin-top:2px;">Pergunte em português sobre postos, casos críticos, frentistas ou um ID de conta específico. Usa dados reais do banco (sanitizados LGPD) e respeita o filtro global de posto.</p>
+            </div>
+            <button class="btn-ghost" onclick="clearAiChat()">🧹 Nova conversa</button>
+          </div>
+
+          <div class="chat-chips">
+            <button class="chat-chip" onclick="sendQuickChat('Quais são os 5 casos mais críticos agora e o que devo conferir primeiro no CFTV?')">🔥 Top 5 casos mais críticos</button>
+            <button class="chat-chip" onclick="sendQuickChat('Por que o Posto 425 concentra tantos alertas e quais padrões predominam lá?')">⛽ Diagnóstico do Posto 425</button>
+            <button class="chat-chip" onclick="sendQuickChat('Quais frentistas no ranking merecem verificação prioritária e por quê?')">👷 Frentistas prioritários</button>
+            <button class="chat-chip" onclick="sendQuickChat('Quais casos parecem falso positivo (frota ou GNV + gasolina) que posso justificar com segurança?')">🚚 Falsos positivos / Frotas</button>
+            <button class="chat-chip" onclick="sendQuickChat('Faça um plano de ação de 15 minutos para reduzir a fila de alertas hoje.')">⚡ Plano de 15 min hoje</button>
+          </div>
+
+          <div class="chat-feed" id="aiChatFeed">
+            <div class="chat-msg assistant">Olá! Sou o <strong>Copiloto de Auditoria da Rede Lisboa</strong>. Posso cruzar sua fila consolidada de casos, impacto em R$, ranking de frentistas e horários de pico. Clique em uma pergunta pronta acima ou digite a sua abaixo!</div>
+          </div>
+
+          <div class="chat-composer">
+            <input type="text" id="aiChatInput" placeholder="Ex.: Analise o caso 158838 ou quais os maiores desvios do mês no Posto 425?"
+              onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); sendAiChat(); }" />
+            <button class="btn-ai" id="aiChatSendBtn" onclick="sendAiChat()">➤ Perguntar à IA</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tabAlerts" style="display:none;">
         <div class="filters">
           <select id="fPosto" onchange="loadAlerts()">
             <option value="">Todos os postos</option>
@@ -339,6 +1467,12 @@
           <select id="fRule" onchange="loadAlerts()">
             <option value="">Todas as regras</option>
             <option value="RAJADA_FECHAMENTO_TURNO">🚨 RAJADA_FECHAMENTO_TURNO</option>
+            <option value="RAJADA_CONTA_ANTIGA">🔥 RAJADA_CONTA_ANTIGA</option>
+            <option value="SEM_LASTRO_WEBPOSTO">🕵️ SEM_LASTRO_WEBPOSTO</option>
+            <option value="DIVERGENCIA_WEBPOSTO">⚠️ DIVERGENCIA_WEBPOSTO</option>
+            <option value="CONLUIO_FRENTISTA_CONTA">🤝 CONLUIO_FRENTISTA_CONTA</option>
+            <option value="ACUMULO_DESCONTO_MENSAL">💸 ACUMULO_DESCONTO_MENSAL</option>
+            <option value="OPERACAO_SEM_LITROS">🕳️ OPERACAO_SEM_LITROS</option>
             <option value="INTERVALO_CURTO">INTERVALO_CURTO</option>
             <option value="CPF_REPETIDO_DIA">CPF_REPETIDO_DIA</option>
             <option value="CPF_REPETIDO_FRENTISTA_DIA">CPF_REPETIDO_FRENTISTA_DIA</option>
@@ -367,7 +1501,8 @@
           </select>
           <input type="date" id="fInicio" title="Data inicial" onchange="loadAlerts()" />
           <input type="date" id="fFim" title="Data final" onchange="loadAlerts()" />
-          <input type="search" id="fSearch" placeholder="🔍 Buscar ID, cliente, posto ou resumo..." style="min-width:230px;" oninput="debounceAlerts()" />
+          <input type="search" id="fSearch" placeholder="🔍 Buscar ID, cliente, posto ou resumo..."
+            style="min-width:230px;" oninput="debounceAlerts()" />
           <select id="fLimit" onchange="loadAlerts()">
             <option value="50">50 linhas</option>
             <option value="150" selected>150 linhas</option>
@@ -376,10 +1511,24 @@
           <button class="btn-ghost" onclick="resetAlertsFilters()">🧹 Limpar</button>
         </div>
 
+        <div class="bulk-bar" id="bulkAlertBar">
+          <span id="bulkAlertLabel"><strong>0</strong> ocorrências selecionadas</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="bulkNote" placeholder="Parecer em lote (opcional)" style="min-width:210px;" />
+            <button class="btn-warn" onclick="bulkResolveAlerts('em_analise')">🔎 Em Análise</button>
+            <button class="btn-ok" onclick="bulkResolveAlerts('justificada_frota')">🚚 Justificar Frota</button>
+            <button class="btn-ok" onclick="bulkResolveAlerts('justificada_outro')">✅ Justificar Outro</button>
+            <button class="btn-danger" onclick="bulkResolveAlerts('confirmada')">🚨 Confirmar</button>
+            <button class="btn-ghost" onclick="clearAlertSelection()">Limpar</button>
+          </div>
+        </div>
+
         <div class="table-wrap">
           <table>
             <thead>
               <tr>
+                <th style="width:30px;"><input type="checkbox" id="chkAllAlerts"
+                    onchange="toggleAllAlerts(this.checked)" title="Selecionar todas" /></th>
                 <th>ID</th>
                 <th>Data</th>
                 <th>Posto</th>
@@ -395,6 +1544,23 @@
             </thead>
             <tbody id="alertsBody"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div id="tabAnalytics" style="display:none;">
+        <div class="chart-box">
+          <div class="chart-title">
+            <h3>📈 Evolução Mensal — Descontos Concentrados em Operações com Alerta (R$)</h3>
+            <small id="trendSummary" style="color:var(--muted);"></small>
+          </div>
+          <div id="trendChart"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <h3>🔥 Mapa de Calor de Turnos (Dia da Semana × Hora do Dia)</h3>
+            <small id="heatmapSummary" style="color:var(--muted);"></small>
+          </div>
+          <div id="heatmapBox"></div>
         </div>
       </div>
 
@@ -435,11 +1601,13 @@
       </div>
 
       <div id="tabRanking" style="display:none;">
-        <div class="panel" id="webpostoSyncCard" style="background:var(--surface-2); margin-bottom:16px; border-color:#2b4163;">
+        <div class="panel" id="webpostoSyncCard"
+          style="background:var(--surface-2); margin-bottom:16px; border-color:#2b4163;">
           <div class="panel-head" style="margin-bottom:10px;">
             <div>
               <h2>🔌 Sincronizar Frentistas direto da API WebPosto (Abastecimentos)</h2>
-              <small id="wpStatusText" style="color:var(--muted);">Verificando configuração da API do WebPosto...</small>
+              <small id="wpStatusText" style="color:var(--muted);">Verificando configuração da API do
+                WebPosto...</small>
             </div>
           </div>
           <div class="filters" style="margin-bottom:0;">
@@ -450,18 +1618,18 @@
             <select id="wpPosto">
               <option value="">Todos os 9 postos</option>
             </select>
-            <button type="button" class="btn-primary" id="wpSyncBtn" onclick="syncFromWebPostoApi()">🔄 Puxar Frentistas da API WebPosto</button>
+            <button type="button" class="btn-primary" id="wpSyncBtn" onclick="syncFromWebPostoApi()">🔄 Puxar Frentistas
+              da API WebPosto</button>
           </div>
           <div id="wpSyncOk" class="ok-bar"></div>
         </div>
 
-        <div class="dropzone" id="csvDropzone"
-             ondragover="event.preventDefault(); this.classList.add('dragover');"
-             ondragleave="this.classList.remove('dragover');"
-             ondrop="handleCsvDrop(event)"
-             onclick="if(event.target.tagName!=='SELECT' && event.target.tagName!=='OPTION') document.getElementById('csvFileInput').click();">
+        <div class="dropzone" id="csvDropzone" ondragover="event.preventDefault(); this.classList.add('dragover');"
+          ondragleave="this.classList.remove('dragover');" ondrop="handleCsvDrop(event)"
+          onclick="if(event.target.tagName!=='SELECT' && event.target.tagName!=='OPTION') document.getElementById('csvFileInput').click();">
           <h3>📤 Arraste aqui o CSV de abastecimentos do WebPosto (ou clique para escolher)</h3>
-          <p>Cruza automaticamente por <code>id_operacao</code> ou <code>posto + horário (±5 min) + valor/litros</code> e atualiza alertas e Ranking de Frentistas na hora.</p>
+          <p>Cruza automaticamente por <code>id_operacao</code> ou <code>posto + horário (±5 min) + valor/litros</code>
+            e atualiza alertas e Ranking de Frentistas na hora.</p>
           <div class="upload-controls" onclick="event.stopPropagation();">
             <select id="uploadPosto">
               <option value="">Posto padrão (se o CSV não tiver coluna posto)</option>
@@ -475,8 +1643,10 @@
               <option value="463">463 — Auto Posto Globo</option>
               <option value="466">466 — Posto Cidade Patrimônio</option>
             </select>
-            <button type="button" class="btn-primary" onclick="document.getElementById('csvFileInput').click()">Selecionar arquivo .CSV</button>
-            <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;" onchange="handleCsvFileSelect(event)" />
+            <button type="button" class="btn-primary"
+              onclick="document.getElementById('csvFileInput').click()">Selecionar arquivo .CSV</button>
+            <input type="file" id="csvFileInput" accept=".csv,text/csv" style="display:none;"
+              onchange="handleCsvFileSelect(event)" />
           </div>
           <div id="uploadOk" class="ok-bar"></div>
         </div>
@@ -494,6 +1664,44 @@
           <button class="btn-ghost" onclick="resetRankingFilters()">🧹 Limpar</button>
         </div>
         <div id="rankingContent"></div>
+      </div>
+
+      <div id="tabHistory" style="display:none;">
+        <div class="xray-kpis" id="historyKpis">
+          <div class="xray-kpi"><label>Auditorias Concluídas</label>
+            <div class="v" id="hTotal">0</div>
+          </div>
+          <div class="xray-kpi"><label>🚨 Irregularidades Confirmadas</label>
+            <div class="v high" id="hConf">0</div>
+          </div>
+          <div class="xray-kpi"><label>💰 R$ Descontos Confirmados</label>
+            <div class="v high" id="hConfRs">R$ 0,00</div>
+          </div>
+          <div class="xray-kpi"><label>✅ Justificadas (Frota / Outro)</label>
+            <div class="v ok" id="hJust">0</div>
+          </div>
+          <div class="xray-kpi"><label>💰 R$ Liberados (Justificados)</label>
+            <div class="v ok" id="hJustRs">R$ 0,00</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Concluído em</th>
+                <th>Auditor</th>
+                <th>Posto</th>
+                <th>Regra</th>
+                <th>Cliente</th>
+                <th>Status</th>
+                <th>Desconto (R$)</th>
+                <th>Parecer / Justificativa</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </main>
@@ -513,13 +1721,17 @@
           <button onclick="closeModal()" title="Atalho: ESC">✕ Fechar</button>
         </div>
       </div>
-      <p id="mSummary" style="margin-top:12px; font-size:14px; line-height:1.55; background:rgba(249,115,22,0.08); border-left:3px solid var(--accent); padding:10px 12px; border-radius:6px;"></p>
+      <p id="mSummary"
+        style="margin-top:12px; font-size:14px; line-height:1.55; background:rgba(249,115,22,0.08); border-left:3px solid var(--accent); padding:10px 12px; border-radius:6px;">
+      </p>
       <div class="evidence-box" id="mEvidence"></div>
 
-      <h4 style="font-size:13px; color:var(--muted); text-transform:uppercase; margin-top:14px;">Workflow de Auditoria</h4>
+      <h4 style="font-size:13px; color:var(--muted); text-transform:uppercase; margin-top:14px;">Workflow de Auditoria
+      </h4>
       <div class="workflow-grid">
         <input type="text" id="mActor" placeholder="Auditor (ex.: Marcio)" />
-        <input type="text" id="mNote" placeholder="Parecer / justificativa (ex.: Conferido no WebPosto / CFTV / Frota X)" />
+        <input type="text" id="mNote"
+          placeholder="Parecer / justificativa (ex.: Conferido no WebPosto / CFTV / Frota X)" />
       </div>
       <div class="workflow-btns">
         <button class="btn-warn" onclick="resolveCurrent('em_analise')">🔎 Em Análise</button>
@@ -533,12 +1745,78 @@
   <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
     <div class="modal" style="max-width:460px;">
       <h3>🔑 Chave de Acesso da Auditoria</h3>
-      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Audit-Key</code> (deixe em branco se o servidor local estiver sem chave).</p>
-      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Audit-Key</code> (deixe em
+        branco se o servidor local estiver sem chave).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..."
+        style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
       <div class="workflow-btns" style="justify-content:flex-end; margin-top:16px;">
         <button onclick="closeKeyModal()">Cancelar</button>
         <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="xrayBackdrop" onclick="if(event.target===this) closeXrayModal()">
+    <div class="modal" style="max-width:1080px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+        <div>
+          <h3 id="xTitle">🕵️ Raio-X 360°</h3>
+          <small id="xSub" style="color:var(--muted);"></small>
+        </div>
+        <button onclick="closeXrayModal()">✕ Fechar</button>
+      </div>
+      <div id="xBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="aiCaseModalBackdrop" onclick="if(event.target===this) closeAiCaseModal()">
+    <div class="modal" style="max-width:1040px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap;">
+        <div>
+          <h3 id="aiMTitle">🤖 Dossiê Consolidado</h3>
+          <small id="aiMSub" style="color:var(--muted);"></small>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-ai" id="aiMReanalyzeBtn" onclick="reanalyzeCurrentAiCase()">🤖 Analisar / Reanalisar com Gemini</button>
+          <button onclick="closeAiCaseModal()">✕ Fechar</button>
+        </div>
+      </div>
+      <div id="aiMBody" style="margin-top:12px;"></div>
+      <h4 style="font-size:13px; color:var(--muted); text-transform:uppercase; margin-top:16px;">Aprovação Humana (aplica em TODOS os alertas abertos do caso)</h4>
+      <div class="workflow-grid">
+        <input type="text" id="aiMActor" placeholder="Auditor responsável (ex.: Marcio)" />
+        <input type="text" id="aiMNote" placeholder="Parecer / justificativa (pré-preenchido pela IA, editável)" />
+      </div>
+      <div style="margin-top:8px; display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted);">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="aiMMarkFleet" /> Marcar cliente como Frota (reduz falsos positivos futuros)
+        </label>
+      </div>
+      <div class="workflow-btns" style="margin-top:12px;">
+        <button class="btn-ai" id="aiMApproveSuggestedBtn" onclick="applyCurrentAiCase(null)">✅ Aprovar Sugestão da IA</button>
+        <button class="btn-warn" onclick="applyCurrentAiCase('em_analise')">🔎 Em Análise (CFTV)</button>
+        <button class="btn-ok" onclick="applyCurrentAiCase('justificada_frota')">🚚 Justificar (Frota)</button>
+        <button class="btn-ok" onclick="applyCurrentAiCase('justificada_outro')">✅ Justificar (Outro)</button>
+        <button class="btn-danger" onclick="applyCurrentAiCase('confirmada')">🚨 Confirmar Irregularidade</button>
+        <button class="btn-ghost" onclick="rejectCurrentAiCase()">✖️ Rejeitar Sugestão</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="networkModalBackdrop" onclick="if(event.target===this) closeNetworkModal()">
+    <div class="modal" style="max-width:1080px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap;">
+        <div>
+          <h3 id="netMTitle">🕸️ Dossiê da Rede do Frentista</h3>
+          <small id="netMSub" style="color:var(--muted);"></small>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-ai" id="netMAnalyzeBtn" onclick="analyzeCurrentNetworkWithAi()">🤖 Analisar Rede com Gemini</button>
+          <button class="btn-warn" id="netMCopyWaBtn" style="display:none;" onclick="copyNetworkWa()">📋 Copiar Dossiê (WhatsApp)</button>
+          <button onclick="closeNetworkModal()">✕ Fechar</button>
+        </div>
+      </div>
+      <div id="netMBody" style="margin-top:12px;"></div>
     </div>
   </div>
 
@@ -548,6 +1826,12 @@
     const KEY_STORAGE = 'rede_lisboa_audit_key';
     const RULE_LABELS = {
       RAJADA_FECHAMENTO_TURNO: '🚨 Rajada Fechamento de Turno',
+      RAJADA_CONTA_ANTIGA: '🔥 Rajada Conta Antiga (Comb. Incompatíveis)',
+      SEM_LASTRO_WEBPOSTO: '🕵️ Sem Lastro no WebPosto',
+      DIVERGENCIA_WEBPOSTO: '⚠️ Divergência GAS4YOU × WebPosto',
+      CONLUIO_FRENTISTA_CONTA: '🤝 Conluio Frentista × Conta',
+      ACUMULO_DESCONTO_MENSAL: '💸 Acúmulo Mensal de Desconto',
+      OPERACAO_SEM_LITROS: '🕳️ Operação com 0 Litros',
       INTERVALO_CURTO: '⚡ Intervalo Curto (< 5 min)',
       CPF_REPETIDO_DIA: '🔁 Repetição no Mesmo Dia',
       CPF_REPETIDO_FRENTISTA_DIA: '👷 Repetição c/ Mesmo Frentista',
@@ -595,7 +1879,8 @@
     }
 
     let currentAlerts = [];
-    let currentTabName = 'alerts';
+    let selectedAlertIds = new Set();
+    let currentTabName = 'ai';
     let financeRows = [];
     let lastFilteredFinanceRows = [];
     let selectedAlert = null;
@@ -655,6 +1940,10 @@
       document.getElementById('fPosto').value = p;
       document.getElementById('finPosto').value = p;
       document.getElementById('rPosto').value = p;
+      const aiP = document.getElementById('aiPosto');
+      if (aiP) aiP.value = p;
+      const netP = document.getElementById('netPosto');
+      if (netP) netP.value = p;
       loadAll();
     }
 
@@ -676,6 +1965,10 @@
       document.getElementById('rPosto').value = '';
       document.getElementById('rPriority').value = '';
       document.getElementById('rSearch').value = '';
+      const aiP = document.getElementById('aiPosto');
+      if (aiP) aiP.value = '';
+      const netP = document.getElementById('netPosto');
+      if (netP) netP.value = '';
       setPresetActive('pAll');
       loadAll();
     }
@@ -732,12 +2025,13 @@
 
     function switchTab(tab) {
       currentTabName = tab;
-      document.getElementById('tabAlerts').style.display = tab === 'alerts' ? 'block' : 'none';
-      document.getElementById('tabFinance').style.display = tab === 'finance' ? 'block' : 'none';
-      document.getElementById('tabRanking').style.display = tab === 'ranking' ? 'block' : 'none';
-      document.getElementById('tabAlertsBtn').classList.toggle('active', tab === 'alerts');
-      document.getElementById('tabFinanceBtn').classList.toggle('active', tab === 'finance');
-      document.getElementById('tabRankingBtn').classList.toggle('active', tab === 'ranking');
+      ['ai', 'network', 'chat', 'alerts', 'analytics', 'finance', 'ranking', 'history'].forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        const pane = document.getElementById('tab' + cap);
+        const btn = document.getElementById('tab' + cap + 'Btn');
+        if (pane) pane.style.display = t === tab ? 'block' : 'none';
+        if (btn) btn.classList.toggle('active', t === tab);
+      });
     }
 
     function openUploadTab() {
@@ -754,7 +2048,7 @@
         } else {
           el.innerHTML = '⚠️ Ainda não configurada: defina <code>WEBPOSTO_API_BASE_URL</code> e <code>WEBPOSTO_API_KEY</code> no arquivo <code>.env</code> para sincronizar automaticamente.';
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     async function syncFromWebPostoApi() {
@@ -826,6 +2120,8 @@
       populatePostoSelect('fPosto', allPostos);
       populatePostoSelect('finPosto', allPostos);
       populatePostoSelect('rPosto', allPostos);
+      populatePostoSelect('aiPosto', allPostos);
+      populatePostoSelect('netPosto', allPostos);
       populatePostoSelect('wpPosto', allPostos, 'Todos os 9 postos');
 
       // Preenche datas padrao para sync WebPosto API se vazias
@@ -903,17 +2199,25 @@
       }
       rDiv.innerHTML = `
         <div class="table-wrap"><table>
-          <thead><tr><th>Frentista (clique para ver alertas)</th><th>CPF</th><th>Posto Principal</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade Verificação</th></tr></thead>
-          <tbody>${rank.map(r => `
+          <thead><tr><th>Frentista</th><th>CPF</th><th>Posto Principal</th><th>Abastecimentos</th><th>Alertas Pendentes</th><th>Alta Prioridade</th><th>Prioridade</th><th>Ações</th></tr></thead>
+          <tbody>${rank.map(r => {
+        const safeNm = String(r.nome_frentista || '').replace(/'/g, "\\'");
+        const safeCpf = String(r.frentista_mascarado || '').replace(/'/g, "\\'");
+        return `
             <tr>
-              <td><button class="link-btn" onclick="filterByAttendant('${String(r.nome_frentista || '').replace(/'/g, "\\'")}')">${r.nome_frentista}</button></td>
+              <td><button class="link-btn" onclick="openAttendantXray('${safeNm}', '${safeCpf}')">${r.nome_frentista}</button></td>
               <td><code>${r.frentista_mascarado}</code></td>
               <td><strong>${r.id_posto_principal || '—'}</strong> ${r.posto_nome || ''}</td>
               <td>${fmtNum(r.abastecimentos)}</td>
               <td>${fmtNum(r.alertas_pendentes)}</td>
               <td>${fmtNum(r.alertas_alta_prioridade)}</td>
               <td><span class="badge sev-${r.prioridade_verificacao === 'alta' ? 'alta' : r.prioridade_verificacao === 'media' ? 'investigar' : 'atencao'}">${r.prioridade_verificacao}</span></td>
-            </tr>`).join('')}
+              <td style="white-space:nowrap;">
+                <button style="padding:5px 9px; font-size:12px;" onclick="openAttendantXray('${safeNm}', '${safeCpf}')">🕵️ Raio-X</button>
+                <button style="padding:5px 9px; font-size:12px;" onclick="filterByAttendant('${safeNm}')">🔎 Alertas</button>
+              </td>
+            </tr>`;
+      }).join('')}
           </tbody>
         </table></div>`;
     }
@@ -1001,7 +2305,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `auditoria_impacto_financeiro_${new Date().toISOString().slice(0,10)}.csv`;
+      a.download = `auditoria_impacto_financeiro_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -1081,27 +2385,285 @@
     async function loadAlerts() {
       const data = await apiFetch('/audit/alerts?' + buildFilterParams().toString());
       currentAlerts = data.alertas || [];
+      selectedAlertIds.clear();
+      updateAlertBulkBar();
+      const chkAll = document.getElementById('chkAllAlerts');
+      if (chkAll) chkAll.checked = false;
       document.getElementById('cntAlerts').textContent = fmtNum(currentAlerts.length);
       const tbody = document.getElementById('alertsBody');
       if (!currentAlerts.length) {
-        tbody.innerHTML = '<tr><td colspan="11" class="empty">Nenhuma ocorrência encontrada com esses filtros.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" class="empty">Nenhuma ocorrência encontrada com esses filtros.</td></tr>';
         return;
       }
-      tbody.innerHTML = currentAlerts.map((a, idx) => `
+      tbody.innerHTML = currentAlerts.map((a, idx) => {
+        const safeFn = String(a.nome_frentista || '').replace(/'/g, "\\'");
+        const safeFc = String(a.cpf_frentista_mascarado || '').replace(/'/g, "\\'");
+        const cid = a.id_tx_pessoa || '';
+        return `
         <tr>
+          <td><input type="checkbox" class="al-chk" data-id="${a.id}" onchange="toggleOneAlert(${a.id}, this.checked)" /></td>
           <td>#${a.id}</td>
           <td style="white-space:nowrap;">${a.data_referencia}</td>
           <td><strong>${a.id_posto || '—'}</strong> ${a.posto_nome || ''}</td>
           <td title="${a.rule_code}"><span style="font-size:12px; font-weight:600;">${ruleLabel(a.rule_code)}</span></td>
           <td><span class="badge sev-${a.severity}">${a.severity}</span></td>
           <td><strong>${a.risk_score}</strong></td>
-          <td>${a.cliente_nome ? `<strong>${a.cliente_nome}</strong><br><small style="color:var(--muted);">ID ${a.id_tx_pessoa || '—'}</small>` : `<code>${a.id_tx_pessoa || '—'}</code>`}</td>
-          <td>${a.nome_frentista ? `<strong>${a.nome_frentista}</strong>${a.cpf_frentista_mascarado ? `<br><small style="color:var(--muted);">${a.cpf_frentista_mascarado}</small>` : ''}` : '<span style="color:var(--muted); font-size:12px;">—</span>'}</td>
+          <td>${cid ? `<button class="link-btn" onclick="openCustomerXray('${cid}')" title="Abrir Raio-X 360° da conta">${a.cliente_nome || 'ID ' + cid}</button><br><small style="color:var(--muted);">ID ${cid}</small>` : '—'}</td>
+          <td>${a.nome_frentista ? `<button class="link-btn" onclick="openAttendantXray('${safeFn}', '${safeFc}')" title="Abrir Raio-X 360° do frentista">${a.nome_frentista}</button>${a.cpf_frentista_mascarado ? `<br><small style="color:var(--muted);">${a.cpf_frentista_mascarado}</small>` : ''}` : '<span style="color:var(--muted); font-size:12px;">—</span>'}</td>
           <td style="max-width:300px;">${a.summary}</td>
           <td><span class="badge st-${a.status}">${statusLabel(a.status)}</span></td>
           <td><button onclick="openModal(${idx})">🔎 Inspecionar</button></td>
-        </tr>
-      `).join('');
+        </tr>`;
+      }).join('');
+    }
+
+    function toggleOneAlert(id, checked) {
+      if (checked) selectedAlertIds.add(id); else selectedAlertIds.delete(id);
+      updateAlertBulkBar();
+    }
+    function toggleAllAlerts(checked) {
+      selectedAlertIds.clear();
+      document.querySelectorAll('.al-chk').forEach(el => {
+        el.checked = checked;
+        if (checked) selectedAlertIds.add(Number(el.dataset.id));
+      });
+      updateAlertBulkBar();
+    }
+    function clearAlertSelection() {
+      toggleAllAlerts(false);
+      const chkAll = document.getElementById('chkAllAlerts');
+      if (chkAll) chkAll.checked = false;
+    }
+    function updateAlertBulkBar() {
+      const bar = document.getElementById('bulkAlertBar');
+      if (!bar) return;
+      const n = selectedAlertIds.size;
+      bar.style.display = n > 0 ? 'flex' : 'none';
+      document.getElementById('bulkAlertLabel').innerHTML = `<strong>${n}</strong> ${n === 1 ? 'ocorrência selecionada' : 'ocorrências selecionadas'}`;
+    }
+    async function bulkResolveAlerts(newStatus) {
+      const ids = Array.from(selectedAlertIds);
+      if (!ids.length) return;
+      const actor = localStorage.getItem('audit_actor') || 'Diretoria';
+      const note = (document.getElementById('bulkNote').value || '').trim() || `Resolução em lote (${ids.length} ocorrências)`;
+      const res = await apiFetch('/audit/alerts/bulk-resolve', {
+        method: 'POST',
+        body: JSON.stringify({
+          alert_ids: ids,
+          status: newStatus,
+          actor,
+          note,
+          mark_customer_as_fleet: newStatus === 'justificada_frota'
+        })
+      });
+      document.getElementById('bulkNote').value = '';
+      showToast(`✅ ${res.atualizadas} ocorrências atualizadas para "${statusLabel(newStatus)}"!`);
+      await loadAll();
+    }
+
+    async function loadAnalytics() {
+      const params = new URLSearchParams();
+      const gIni = document.getElementById('gInicio').value;
+      const gFim = document.getElementById('gFim').value;
+      const gPosto = document.getElementById('gPosto').value;
+      if (gIni) params.set('data_inicio', gIni);
+      if (gFim) params.set('data_fim', gFim);
+      if (gPosto) params.set('id_posto', gPosto);
+      const qs = params.toString();
+      const data = await apiFetch('/audit/analytics' + (qs ? '?' + qs : ''));
+
+      // 1) Grafico SVG de Evolucao Mensal
+      const series = data.evolucao_mensal || [];
+      const tDiv = document.getElementById('trendChart');
+      const tSum = document.getElementById('trendSummary');
+      if (!series.length) {
+        tDiv.innerHTML = '<div class="empty">Sem dados mensais para o filtro selecionado.</div>';
+        tSum.textContent = '';
+      } else {
+        const maxDesc = Math.max(1, ...series.map(s => s.total_desconto_rs));
+        const W = Math.max(680, series.length * 92);
+        const H = 220;
+        const padL = 16, padR = 16, padT = 32, padB = 38;
+        const chartH = H - padT - padB;
+        const step = (W - padL - padR) / series.length;
+        const barW = Math.min(54, Math.max(24, step * 0.56));
+        const pts = [];
+        const bars = series.map((s, i) => {
+          const cx = padL + step * i + step / 2;
+          const bh = Math.max(4, (s.total_desconto_rs / maxDesc) * chartH);
+          const y = padT + chartH - bh;
+          pts.push(`${cx.toFixed(1)},${y.toFixed(1)}`);
+          return `
+            <g>
+              <rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="url(#barGrad)" opacity="0.9">
+                <title>${s.mes}: ${fmtBRL(s.total_desconto_rs)} em ${s.qtd_alertas} alertas (${s.operacoes_unicas} ops únicas)</title>
+              </rect>
+              <text x="${cx.toFixed(1)}" y="${(y - 7).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700">${fmtBRL(s.total_desconto_rs).replace(',00', '')}</text>
+              <text x="${cx.toFixed(1)}" y="${H - 18}" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">${s.mes}</text>
+              <text x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#94a3b8" font-size="10">${s.qtd_alertas} al.</text>
+            </g>`;
+        }).join('');
+        tDiv.innerHTML = `<svg width="100%" viewBox="0 0 ${W} ${H}" style="min-width:560px; display:block;">
+          <defs>
+            <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f97316"/>
+              <stop offset="100%" stop-color="#ef4444"/>
+            </linearGradient>
+          </defs>
+          <polyline fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" points="${pts.join(' ')}" opacity="0.7" />
+          ${bars}
+        </svg>`;
+        const last = series[series.length - 1];
+        const prev = series.length >= 2 ? series[series.length - 2] : null;
+        if (prev && prev.total_desconto_rs > 0) {
+          const diffPct = (((last.total_desconto_rs - prev.total_desconto_rs) / prev.total_desconto_rs) * 100).toFixed(1);
+          tSum.textContent = `Último mês (${last.mes}): ${fmtBRL(last.total_desconto_rs)} (${diffPct > 0 ? '+' : ''}${diffPct}% vs ${prev.mes})`;
+        } else {
+          tSum.textContent = `${series.length} meses • Último: ${fmtBRL(last.total_desconto_rs)}`;
+        }
+      }
+
+      // 2) Mapa de Calor (7 dias x 24h)
+      const hm = data.mapa_calor || {};
+      const mat = hm.matriz || [];
+      const dias = hm.dias || ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+      const maxC = Math.max(1, hm.max_celula || 1);
+      document.getElementById('heatmapSummary').textContent = hm.pico_hora !== null && hm.pico_hora !== undefined
+        ? `Pico: ${hm.pico_dia} • Horário mais crítico: ${String(hm.pico_hora).padStart(2, '0')}h (${fmtNum(hm.operacoes_unicas_analisadas)} ops em alerta)`
+        : 'Sem operações em alerta no filtro.';
+      let hmHtml = '<table class="hm-table"><thead><tr><th></th>' +
+        Array.from({ length: 24 }, (_, h) => `<th>${String(h).padStart(2, '0')}h</th>`).join('') +
+        '</tr></thead><tbody>';
+      mat.forEach((row, dIdx) => {
+        hmHtml += `<tr><td class="hm-day">${dias[dIdx]}</td>` +
+          row.map((val, hIdx) => {
+            const ratio = val / maxC;
+            const bg = val === 0
+              ? 'rgba(30, 41, 59, 0.55)'
+              : ratio < 0.35
+                ? `rgba(245, 158, 11, ${(0.28 + ratio * 0.9).toFixed(2)})`
+                : ratio < 0.7
+                  ? `rgba(249, 115, 22, ${(0.45 + ratio * 0.55).toFixed(2)})`
+                  : `rgba(239, 68, 68, ${(0.62 + ratio * 0.38).toFixed(2)})`;
+            return `<td><div class="hm-cell" style="background:${bg};" title="${dias[dIdx]} às ${String(hIdx).padStart(2, '0')}h: ${val} operações em alerta">${val > 0 ? val : ''}</div></td>`;
+          }).join('') + '</tr>';
+      });
+      hmHtml += '</tbody></table>';
+      document.getElementById('heatmapBox').innerHTML = hmHtml;
+
+      // 3) Historico de Auditorias Concluidas
+      const hr = data.historico_resumo || {};
+      const hi = data.historico_itens || [];
+      document.getElementById('cntHistory').textContent = fmtNum(hr.total_concluidas || 0);
+      document.getElementById('hTotal').textContent = fmtNum(hr.total_concluidas || 0);
+      document.getElementById('hConf').textContent = fmtNum(hr.confirmadas || 0);
+      document.getElementById('hConfRs').textContent = fmtBRL(hr.desconto_confirmado_rs || 0);
+      document.getElementById('hJust').textContent = fmtNum((hr.justificadas_frota || 0) + (hr.justificadas_outro || 0));
+      document.getElementById('hJustRs').textContent = fmtBRL(hr.desconto_justificado_rs || 0);
+
+      const hBody = document.getElementById('historyBody');
+      if (!hi.length) {
+        hBody.innerHTML = '<tr><td colspan="9" class="empty">Nenhuma auditoria concluída ainda neste filtro. Resolva ocorrências na primeira aba para construir o histórico.</td></tr>';
+      } else {
+        hBody.innerHTML = hi.map(item => `
+          <tr>
+            <td>#${item.id}</td>
+            <td style="white-space:nowrap;">${String(item.updated_at || '').replace('T', ' ').slice(0, 16)}</td>
+            <td><strong>${item.resolved_by || '—'}</strong></td>
+            <td><strong>${item.id_posto || '—'}</strong> ${item.posto_nome || ''}</td>
+            <td>${ruleLabel(item.rule_code)}</td>
+            <td>${item.cliente_nome || (item.id_tx_pessoa ? 'ID ' + item.id_tx_pessoa : '—')}</td>
+            <td><span class="badge st-${item.status}">${statusLabel(item.status)}</span></td>
+            <td class="money">${fmtBRL(item.desconto_rs || 0)}</td>
+            <td style="max-width:260px;">${item.resolution_note || '—'}</td>
+          </tr>`).join('');
+      }
+    }
+
+    function renderHourBars(porHora) {
+      const maxH = Math.max(1, ...(porHora || [0]));
+      return `<div class="hour-bars">` +
+        (porHora || []).map((v, h) => {
+          const pct = Math.round((v / maxH) * 100);
+          return `<div class="h-col" title="${String(h).padStart(2, '0')}h: ${v} abastecimentos">
+            <div class="h-bar" style="height:${Math.max(4, pct)}%; opacity:${v ? 0.95 : 0.15};"></div>
+            <span class="h-lbl">${h % 2 === 0 ? String(h).padStart(2, '0') : ''}</span>
+          </div>`;
+        }).join('') + `</div>`;
+    }
+
+    function closeXrayModal() { document.getElementById('xrayBackdrop').classList.remove('open'); }
+
+    async function openAttendantXray(nome, cpfMasc) {
+      const params = new URLSearchParams();
+      if (nome) params.set('nome', nome);
+      if (cpfMasc) params.set('cpf_mascarado', cpfMasc);
+      const d = await apiFetch('/audit/xray/attendant?' + params.toString());
+      document.getElementById('xTitle').textContent = `👷 Raio-X 360° do Frentista — ${d.nome_frentista}`;
+      document.getElementById('xSub').textContent = `CPF ${d.cpf_frentista_mascarado || '—'} • Período: ${d.primeiro_dia} a ${d.ultimo_dia} • Postos: ${(d.postos || []).map(p => p.id_posto + ' ' + p.posto_nome).join(' | ')}`;
+      document.getElementById('xBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Abastecimentos</label><div class="v">${fmtNum(d.total_abastecimentos)}</div></div>
+          <div class="xray-kpi"><label>Clientes Únicos</label><div class="v">${fmtNum(d.clientes_unicos)}</div></div>
+          <div class="xray-kpi"><label>Volume Total</label><div class="v">${Number(d.total_litros).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</div></div>
+          <div class="xray-kpi"><label>Movimentado</label><div class="v">${fmtBRL(d.total_valor_rs)}</div></div>
+          <div class="xray-kpi"><label>💰 Total Descontos</label><div class="v money">${fmtBRL(d.total_desconto_rs)}</div></div>
+          <div class="xray-kpi"><label>Alertas Vinculados</label><div class="v high">${fmtNum((d.alertas || []).length)}</div></div>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:14px 0 6px;">Distribuição por Horário (00h–23h)</h4>
+        ${renderHourBars(d.por_hora)}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Top Clientes Atendidos</h4>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Cliente</th><th>ID</th><th>Visitas</th><th>Total (R$)</th><th>Descontos (R$)</th></tr></thead>
+          <tbody>${(d.top_clientes || []).map(c => `<tr>
+            <td><button class="link-btn" onclick="openCustomerXray('${c.id_tx_pessoa}')">${c.cliente_nome || 'ID ' + c.id_tx_pessoa}</button></td>
+            <td><code>${c.id_tx_pessoa}</code></td>
+            <td><strong>${fmtNum(c.qtd)}</strong></td>
+            <td>${fmtBRL(c.total_rs)}</td>
+            <td class="money">${fmtBRL(c.desconto_rs)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Últimos 30 Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:260px; overflow-y:auto;"><table>
+          <thead><tr><th>ID</th><th>Data</th><th>Hora</th><th>Posto</th><th>Cliente</th><th>Produto</th><th>Litros</th><th>Total</th><th>Desc.</th></tr></thead>
+          <tbody>${(d.ultimas_operacoes || []).map(o => `<tr>
+            <td><code>${o.id_operacao}</code></td><td>${o.data}</td><td><code style="color:#fde68a;">${o.hora}</code></td>
+            <td>${o.id_posto} — ${o.posto_nome || ''}</td><td>${o.cliente_nome || o.id_tx_pessoa}</td><td>${o.produto}</td>
+            <td>${o.litros} L</td><td>${fmtBRL(o.total)}</td><td class="money">${fmtBRL(o.desconto)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+      document.getElementById('xrayBackdrop').classList.add('open');
+    }
+
+    async function openCustomerXray(idPessoa) {
+      const d = await apiFetch('/audit/xray/customer/' + encodeURIComponent(idPessoa));
+      document.getElementById('xTitle').textContent = `👤 Raio-X 360° da Conta — ${d.cliente_nome}`;
+      document.getElementById('xSub').textContent = `ID ${d.id_tx_pessoa} • ${d.is_frota ? '🚚 Marcado como Frota' : 'Conta padrão'} • Período: ${d.primeiro_dia} a ${d.ultimo_dia}`;
+      document.getElementById('xBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Abastecimentos</label><div class="v">${fmtNum(d.total_abastecimentos)}</div></div>
+          <div class="xray-kpi"><label>Dias Distintos</label><div class="v">${fmtNum(d.dias_distintos)}</div></div>
+          <div class="xray-kpi"><label>Volume Total</label><div class="v">${Number(d.total_litros).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L</div></div>
+          <div class="xray-kpi"><label>Total Gasto</label><div class="v">${fmtBRL(d.total_valor_rs)}</div></div>
+          <div class="xray-kpi"><label>💰 Descontos</label><div class="v money">${fmtBRL(d.total_desconto_rs)}</div></div>
+          <div class="xray-kpi"><label>Alertas</label><div class="v high">${fmtNum((d.alertas || []).length)}</div></div>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:14px 0 6px;">Horários dos Abastecimentos (00h–23h)</h4>
+        ${renderHourBars(d.por_hora)}
+        <div style="display:flex; gap:14px; flex-wrap:wrap; margin:12px 0; font-size:12px; color:var(--muted);">
+          <span><strong>Postos:</strong> ${(d.postos || []).map(p => `${p.id_posto} (${p.qtd}x)`).join(' • ') || '—'}</span>
+          <span><strong>Frentistas:</strong> ${(d.frentistas || []).map(f => `${f.nome} (${f.qtd}x)`).join(' • ') || 'Não informado'}</span>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:14px 0 6px;">Últimos 30 Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:260px; overflow-y:auto;"><table>
+          <thead><tr><th>ID</th><th>Data</th><th>Hora</th><th>Posto</th><th>Frentista</th><th>Produto</th><th>Litros</th><th>Total</th><th>Desc.</th></tr></thead>
+          <tbody>${(d.ultimas_operacoes || []).map(o => `<tr>
+            <td><code>${o.id_operacao}</code></td><td>${o.data}</td><td><code style="color:#fde68a;">${o.hora}</code></td>
+            <td>${o.id_posto} — ${o.posto_nome || ''}</td><td>${o.nome_frentista || '—'}</td><td>${o.produto}</td>
+            <td>${o.litros} L</td><td>${fmtBRL(o.total)}</td><td class="money">${fmtBRL(o.desconto)}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+      document.getElementById('xrayBackdrop').classList.add('open');
     }
 
     function selectPosto(id) {
@@ -1109,7 +2671,10 @@
       document.getElementById('fPosto').value = String(id);
       document.getElementById('finPosto').value = String(id);
       document.getElementById('rPosto').value = String(id);
-      switchTab('alerts');
+      const aiP = document.getElementById('aiPosto');
+      if (aiP) aiP.value = String(id);
+      const netP = document.getElementById('netPosto');
+      if (netP) netP.value = String(id);
       loadAll();
     }
     function clearPostoFilter() {
@@ -1117,6 +2682,10 @@
       document.getElementById('fPosto').value = '';
       document.getElementById('finPosto').value = '';
       document.getElementById('rPosto').value = '';
+      const aiP = document.getElementById('aiPosto');
+      if (aiP) aiP.value = '';
+      const netP = document.getElementById('netPosto');
+      if (netP) netP.value = '';
       loadAll();
     }
     function selectRule(code) {
@@ -1241,8 +2810,8 @@
             const frentLabel = o.nome_frentista
               ? `<strong>${o.nome_frentista}</strong>${o.cpf_frentista_mascarado ? `<br><small style="color:var(--muted);">${o.cpf_frentista_mascarado}</small>` : ''}`
               : (o.cpf_frentista_mascarado
-                  ? `<code>${o.cpf_frentista_mascarado}</code>`
-                  : '<span style="color:var(--muted); font-style:italic; font-size:12px;">Não informado</span>');
+                ? `<code>${o.cpf_frentista_mascarado}</code>`
+                : '<span style="color:var(--muted); font-style:italic; font-size:12px;">Não informado</span>');
             const descRs = o.desconto !== undefined && o.desconto !== null ? fmtBRL(o.desconto) : '';
             const descPct = `${Number(o.perc_desconto || 0).toFixed(1)}%`;
             return `<tr>
@@ -1292,6 +2861,9 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (document.getElementById('networkModalBackdrop').classList.contains('open')) closeNetworkModal();
+        if (document.getElementById('aiCaseModalBackdrop').classList.contains('open')) closeAiCaseModal();
+        if (document.getElementById('xrayBackdrop').classList.contains('open')) closeXrayModal();
         if (document.getElementById('modalBackdrop').classList.contains('open')) closeModal();
         if (document.getElementById('keyModalBackdrop').classList.contains('open')) closeKeyModal();
         return;
@@ -1305,8 +2877,8 @@
       }
       if (e.key === '/') {
         e.preventDefault();
-        const map = { alerts: 'fSearch', finance: 'finSearch', ranking: 'rSearch' };
-        document.getElementById(map[currentTabName] || 'fSearch')?.focus();
+        const map = { ai: 'aiSearch', alerts: 'fSearch', finance: 'finSearch', ranking: 'rSearch' };
+        document.getElementById(map[currentTabName] || 'aiSearch')?.focus();
       }
     });
 
@@ -1319,17 +2891,769 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `auditoria_ocorrencias_${new Date().toISOString().slice(0,10)}.csv`;
+      a.download = `auditoria_ocorrencias_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     }
 
+    // -- Copiloto de Auditoria IA (Google Gemini + Casos Consolidados) ----------
+    let currentAiCases = [];
+    let selectedAiCaseKeys = new Set();
+    let currentAiModalCase = null;
+    let aiSearchTimer = null;
+
+    function escHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function debounceAiCases() {
+      clearTimeout(aiSearchTimer);
+      aiSearchTimer = setTimeout(() => loadAiCases(), 260);
+    }
+
+    function resetAiFilters() {
+      document.getElementById('aiPosto').value = '';
+      document.getElementById('aiTriageStatus').value = '';
+      document.getElementById('aiVerdict').value = '';
+      document.getElementById('aiPriority').value = '';
+      document.getElementById('aiMinConf').value = '';
+      document.getElementById('aiSort').value = 'impact';
+      document.getElementById('aiSearch').value = '';
+      loadAiCases();
+    }
+
+    function renderAiSummary(resumo) {
+      if (!resumo) return;
+      const ia = resumo.ia || {};
+      const pill = document.getElementById('aiStatusPill');
+      const txt = document.getElementById('aiStatusText');
+      if (ia.configurado) {
+        pill.className = 'ai-badge justificada_outro';
+        pill.textContent = `✅ Conectado (${ia.model || 'gemini-3.5-flash-lite'})`;
+        txt.innerHTML = 'Consolida alertas repetidos em dossiês únicos e analisa padrões comportamentais 360° via Google Gemini para <strong>aprovação humana em 1 clique</strong> (LGPD: nenhum CPF completo ou telefone é enviado à IA).';
+      } else {
+        pill.className = 'ai-badge em_analise';
+        pill.textContent = '⚠️ Falta GEMINI_API_KEY no .env';
+        txt.innerHTML = 'A <strong>consolidação em casos</strong> já está ativa! Para acionar o parecer automático com IA, adicione <code>GEMINI_API_KEY=sua_chave</code> no arquivo <code>.env</code> e reinicie/atualize.';
+      }
+
+      const openAl = resumo.alertas_abertos || 0;
+      const openCs = resumo.casos_abertos || 0;
+      const red = resumo.reducao_fila_pct || 0;
+      document.getElementById('cntAi').textContent = fmtNum(openCs);
+      document.getElementById('aiKpiReduction').textContent = `${fmtNum(openAl)} → ${fmtNum(openCs)}`;
+      document.getElementById('aiKpiReductionSub').textContent = red > 0 ? `Redução de ${red}% no volume da fila` : 'Alertas agrupados por conta/frentista';
+
+      const sug = resumo.sugestoes_por_veredito || {};
+      const suspect = (sug.confirmada || 0) + (sug.em_analise || 0);
+      const benign = (sug.justificada_frota || 0) + (sug.justificada_outro || 0);
+      document.getElementById('aiKpiAnalyzed').textContent = fmtNum(resumo.casos_analisados_pendentes_aprovacao || 0);
+      document.getElementById('aiKpiSuspect').textContent = fmtNum(suspect);
+      document.getElementById('aiKpiSuspectSub').textContent = `Confirmar: ${fmtNum(sug.confirmada || 0)} | CFTV: ${fmtNum(sug.em_analise || 0)}`;
+      document.getElementById('aiKpiBenign').textContent = fmtNum(benign);
+      document.getElementById('aiKpiPending').textContent = fmtNum(resumo.casos_aguardando_ia || 0);
+      document.getElementById('aiKpiApprovedSub').textContent = `Aprovados: ${fmtNum(resumo.casos_aprovados_total || 0)}`;
+    }
+
+    function verdictBadgeHtml(verdict, confidence, triageStatus) {
+      if (triageStatus === 'aprovado') {
+        return `<span class="ai-badge justificada_outro">✅ Aprovado (${escHtml(statusLabel(verdict || ''))})</span>`;
+      }
+      if (!verdict || triageStatus === 'pendente_ia') {
+        return `<span class="ai-badge pendente">⏳ Aguardando IA</span>`;
+      }
+      const icons = { confirmada: '🚨', em_analise: '🔎', justificada_frota: '🚚', justificada_outro: '✅' };
+      const confHtml = confidence != null ? ` <span class="ai-conf">${confidence}%</span>` : '';
+      return `<span class="ai-badge ${escHtml(verdict)}">${icons[verdict] || '🤖'} ${escHtml(statusLabel(verdict))}</span>${confHtml}`;
+    }
+
+    async function loadAiCases() {
+      const params = new URLSearchParams();
+      const posto = document.getElementById('aiPosto').value;
+      const ts = document.getElementById('aiTriageStatus').value;
+      const vd = document.getElementById('aiVerdict').value;
+      const pr = document.getElementById('aiPriority').value;
+      const mc = document.getElementById('aiMinConf').value;
+      const sort = document.getElementById('aiSort').value;
+      const search = document.getElementById('aiSearch').value.trim();
+      if (posto) params.set('id_posto', posto);
+      if (ts) params.set('triage_status', ts);
+      if (vd) params.set('ai_verdict', vd);
+      if (pr) params.set('ai_priority', pr);
+      if (mc) params.set('min_confidence', mc);
+      if (sort) params.set('sort_by', sort);
+      if (search) params.set('search', search);
+      params.set('limit', '120');
+
+      const data = await apiFetch('/audit/ai/cases?' + params.toString());
+      renderAiSummary(data.resumo);
+      currentAiCases = data.casos || [];
+      selectedAiCaseKeys = new Set([...selectedAiCaseKeys].filter(k => currentAiCases.some(c => c.case_key === k)));
+      updateAiBulkBar();
+
+      const tbody = document.getElementById('aiCasesBody');
+      if (!currentAiCases.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum caso encontrado para os filtros selecionados.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = currentAiCases.map(c => {
+        const checked = selectedAiCaseKeys.has(c.case_key) ? 'checked' : '';
+        const rulesPreview = (c.rules || []).slice(0, 3).map(r => `<span class="badge" style="font-size:10px; margin:2px 2px 0 0; background:rgba(148,163,184,0.14);">${escHtml(ruleLabel(r))}</span>`).join('');
+        const extraRules = (c.rules || []).length > 3 ? `<span style="font-size:11px; color:var(--muted);">+${c.rules.length - 3}</span>` : '';
+        const prioHtml = c.ai_priority ? `<div style="margin-top:4px; font-size:11px;" class="ai-prio-${escHtml(c.ai_priority)}">Prioridade: ${escHtml(c.ai_priority.toUpperCase())}</div>` : '';
+        const hypHtml = c.ai_hypothesis_label ? `<div style="font-size:11px; color:var(--muted); margin-top:2px;">${escHtml(c.ai_hypothesis_label)}</div>` : '';
+        const entityClick = c.entity_type === 'cliente'
+          ? `<button class="link-btn" onclick="openCustomerXray('${escHtml(c.entity_id)}')">${escHtml(c.entity_label)}</button>`
+          : (c.entity_type === 'frentista'
+            ? `<button class="link-btn" onclick="openAttendantXray('', '${escHtml(c.entity_id)}')">${escHtml(c.entity_label)}</button>`
+            : `<strong>${escHtml(c.entity_label)}</strong>`);
+
+        const summaryBlock = c.ai_summary
+          ? `<div style="font-size:12.5px; line-height:1.4;">${escHtml(c.ai_summary)}</div>` +
+            (c.ai_recommended_action ? `<div style="font-size:11.5px; color:#93c5fd; margin-top:4px;">👉 ${escHtml(c.ai_recommended_action)}</div>` : '')
+          : `<span style="font-size:12px; color:var(--muted);">Clique em <strong>🤖 Analisar</strong> ou rode a triagem em lote para gerar parecer.</span>`;
+
+        const canQuickApprove = c.triage_status === 'analisado' && c.ai_verdict && c.alert_count > 0;
+        const approveBtn = canQuickApprove
+          ? `<button class="btn-ok" style="padding:5px 9px; font-size:12px;" onclick="quickApproveAiCase('${escHtml(c.case_key)}')" title="Aplica '${escHtml(statusLabel(c.ai_verdict))}' em todos os ${c.alert_count} alertas do caso">✅ Aprovar</button>`
+          : (c.alert_count > 0
+            ? `<button class="btn-ai" style="padding:5px 9px; font-size:12px;" onclick="triageSingleAiCase('${escHtml(c.case_key)}')">🤖 Analisar</button>`
+            : '');
+
+        return `<tr>
+          <td><input type="checkbox" ${checked} onchange="toggleOneAiCase('${escHtml(c.case_key)}', this.checked)" /></td>
+          <td>
+            ${entityClick}
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">${escHtml(c.first_date || '')}${c.last_date && c.last_date !== c.first_date ? ' → ' + escHtml(c.last_date) : ''}</div>
+          </td>
+          <td><strong>${c.id_posto || '—'}</strong><div style="font-size:11px; color:var(--muted);">${escHtml((c.posto_nome || '').slice(0, 26))}</div></td>
+          <td>
+            <div><strong>${fmtNum(c.alert_count)}</strong> alerta(s) • ${fmtNum(c.operacoes_unicas)} ops</div>
+            <div style="margin-top:2px;">${rulesPreview} ${extraRules}</div>
+          </td>
+          <td>
+            <div class="money">${fmtBRL(c.total_desconto_rs)}</div>
+            <div style="font-size:11px; color:var(--muted);">Mov: ${fmtBRL(c.total_valor_rs)}</div>
+          </td>
+          <td>
+            ${verdictBadgeHtml(c.ai_verdict, c.ai_confidence, c.triage_status)}
+            ${prioHtml}
+            ${hypHtml}
+          </td>
+          <td style="max-width:340px;">${summaryBlock}</td>
+          <td>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              ${approveBtn}
+              <button style="padding:5px 8px; font-size:12px;" onclick="openAiCaseModal('${escHtml(c.case_key)}')">👁️ Dossiê</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function toggleOneAiCase(key, checked) {
+      if (checked) selectedAiCaseKeys.add(key); else selectedAiCaseKeys.delete(key);
+      updateAiBulkBar();
+    }
+
+    function toggleAllAiCases(checked) {
+      selectedAiCaseKeys.clear();
+      if (checked) currentAiCases.forEach(c => selectedAiCaseKeys.add(c.case_key));
+      loadAiCases();
+    }
+
+    function clearAiSelection() {
+      selectedAiCaseKeys.clear();
+      const chk = document.getElementById('chkAllAi');
+      if (chk) chk.checked = false;
+      loadAiCases();
+    }
+
+    function selectHighConfBenignCases() {
+      selectedAiCaseKeys.clear();
+      let count = 0;
+      currentAiCases.forEach(c => {
+        if (
+          c.triage_status === 'analisado' &&
+          (c.ai_verdict === 'justificada_frota' || c.ai_verdict === 'justificada_outro') &&
+          (c.ai_confidence || 0) >= 85 &&
+          c.alert_count > 0
+        ) {
+          selectedAiCaseKeys.add(c.case_key);
+          count++;
+        }
+      });
+      if (!count) {
+        showToast('ℹ️ Nenhum caso "Frota/Outro" com confiança ≥ 85% na lista atual. Rode a Triagem IA primeiro.', 'warn');
+        return;
+      }
+      showToast(`🚚 ${count} caso(s) de alta confiança selecionados! Revise e clique em "Aprovar Sugestão da IA em Lote".`);
+      loadAiCases();
+    }
+
+    function updateAiBulkBar() {
+      const bar = document.getElementById('bulkAiBar');
+      if (!bar) return;
+      const n = selectedAiCaseKeys.size;
+      bar.style.display = n > 0 ? 'flex' : 'none';
+      const totalAlerts = currentAiCases
+        .filter(c => selectedAiCaseKeys.has(c.case_key))
+        .reduce((acc, c) => acc + (c.alert_count || 0), 0);
+      document.getElementById('bulkAiLabel').innerHTML = `<strong>${n}</strong> caso(s) selecionado(s) (${fmtNum(totalAlerts)} alertas)`;
+      const actorInp = document.getElementById('bulkAiActor');
+      if (actorInp && !actorInp.value) actorInp.value = localStorage.getItem('audit_actor') || '';
+    }
+
+    async function consolidateAiCases() {
+      const res = await apiFetch('/audit/ai/consolidate', { method: 'POST' });
+      showToast(`📦 ${fmtNum(res.alertas_abertos_total)} alertas consolidados em ${fmtNum(res.casos_consolidados)} casos (-${res.reducao_fila_pct}%)!`);
+      await loadAiCases();
+    }
+
+    async function runAiTriageBatch() {
+      const btn = document.getElementById('aiRunBtn');
+      const prog = document.getElementById('aiProgressBar');
+      const limit = Number(document.getElementById('aiRunLimit').value || 20);
+      const force = document.getElementById('aiForceReanalyze').checked;
+      const postoVal = document.getElementById('aiPosto').value;
+
+      btn.disabled = true;
+      prog.style.display = 'block';
+      prog.textContent = `⏳ Consolidando alertas e enviando Top ${limit} casos sanitizados ao Google Gemini... aguarde alguns segundos.`;
+      try {
+        const res = await apiFetch('/audit/ai/triage', {
+          method: 'POST',
+          body: JSON.stringify({
+            limit,
+            id_posto: postoVal ? Number(postoVal) : null,
+            only_pending: !force,
+            force_reanalyze: force,
+            batch_size: 5
+          })
+        });
+        const vStr = Object.entries(res.por_veredito || {}).map(([k, v]) => `${statusLabel(k)}: ${v}`).join(' • ');
+        prog.textContent = `✅ Triagem concluída com ${res.model}: ${res.casos_analisados}/${res.casos_selecionados} casos analisados! ${vStr ? '(' + vStr + ')' : ''}`;
+        showToast(`🤖 ${res.casos_analisados} casos analisados pelo Gemini!`);
+        await loadAiCases();
+      } catch (e) {
+        prog.style.display = 'none';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function triageSingleAiCase(caseKey) {
+      const prog = document.getElementById('aiProgressBar');
+      prog.style.display = 'block';
+      prog.textContent = `⏳ Analisando caso ${caseKey} com Google Gemini...`;
+      try {
+        const res = await apiFetch('/audit/ai/triage', {
+          method: 'POST',
+          body: JSON.stringify({ case_keys: [caseKey], force_reanalyze: true, only_pending: false, batch_size: 1 })
+        });
+        prog.style.display = 'none';
+        if (res.casos_analisados > 0) {
+          showToast(`🤖 Caso ${caseKey} analisado pelo Gemini!`);
+        } else {
+          showToast('⚠️ A IA não retornou parecer para este caso.', 'warn');
+        }
+        await loadAiCases();
+      } catch (e) {
+        prog.style.display = 'none';
+      }
+    }
+
+    async function quickApproveAiCase(caseKey) {
+      const actor = (localStorage.getItem('audit_actor') || 'Auditor').trim() || 'Auditor';
+      const res = await apiFetch(`/audit/ai/cases/${encodeURIComponent(caseKey)}/apply`, {
+        method: 'POST',
+        body: JSON.stringify({ actor })
+      });
+      showToast(`✅ Caso aprovado! ${res.alertas_atualizados} alerta(s) marcados como "${statusLabel(res.novo_status_alertas)}".`);
+      await loadAll();
+    }
+
+    async function bulkApplyAiCases(statusOverride) {
+      const keys = [...selectedAiCaseKeys];
+      if (!keys.length) return;
+      const actor = document.getElementById('bulkAiActor').value.trim() || localStorage.getItem('audit_actor') || 'Auditor';
+      localStorage.setItem('audit_actor', actor);
+      const res = await apiFetch('/audit/ai/cases/bulk-apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          case_keys: keys,
+          actor,
+          status_override: statusOverride || null
+        })
+      });
+      selectedAiCaseKeys.clear();
+      showToast(`✅ ${res.casos_aprovados} caso(s) aprovados em lote (${fmtNum(res.alertas_atualizados)} alertas atualizados)!`);
+      if (res.erros && res.erros.length) {
+        showToast(`⚠️ ${res.erros.length} caso(s) ignorados (sem parecer IA prévio).`, 'warn');
+      }
+      await loadAll();
+    }
+
+    function closeAiCaseModal() {
+      document.getElementById('aiCaseModalBackdrop').classList.remove('open');
+      currentAiModalCase = null;
+    }
+
+    async function openAiCaseModal(caseKey) {
+      const d = await apiFetch(`/audit/ai/cases/${encodeURIComponent(caseKey)}`);
+      currentAiModalCase = d;
+      document.getElementById('aiMTitle').textContent = `🤖 Dossiê: ${d.entity_label}`;
+      document.getElementById('aiMSub').textContent = `Posto ${d.id_posto || '—'} ${d.posto_nome || ''} • ${d.alert_count} alerta(s) aberto(s) • Desconto em alerta: ${fmtBRL(d.total_desconto_rs)}`;
+
+      const actorInp = document.getElementById('aiMActor');
+      actorInp.value = localStorage.getItem('audit_actor') || '';
+      document.getElementById('aiMNote').value = d.ai_suggested_note || d.ai_summary || '';
+      document.getElementById('aiMMarkFleet').checked = !!d.ai_mark_as_fleet;
+
+      const appBtn = document.getElementById('aiMApproveSuggestedBtn');
+      if (d.ai_verdict) {
+        appBtn.style.display = 'inline-flex';
+        appBtn.textContent = `✅ Aprovar Sugestão IA: ${statusLabel(d.ai_verdict)} (${d.ai_confidence ?? '—'}%)`;
+      } else {
+        appBtn.style.display = 'none';
+      }
+
+      const p = d.perfil_comportamental || {};
+      const wp = d.conciliacao_webposto || {};
+      const conv = d.analise_convergencia || {};
+
+      const convScore = conv.indice_convergencia_fraude ?? 0;
+      const convNivel = (conv.nivel_convergencia || 'baixo').toUpperCase();
+      const convColor = convScore >= 80 ? '#fca5a5' : (convScore >= 55 ? '#fdba74' : (convScore >= 30 ? '#fde68a' : '#86efac'));
+      const wpPct = wp.pct_confirmado_webposto ?? 0;
+      const wpColor = wp.divergencias_webposto_qtd > 0 ? '#fca5a5' : (wpPct >= 80 ? '#86efac' : '#fde68a');
+      const indiciosHtml = (conv.indicios_cruzados || []).length
+        ? `<ul style="margin:6px 0 0 18px; font-size:12.5px; line-height:1.5; color:#fde68a;">${conv.indicios_cruzados.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>`
+        : '<div style="font-size:12px; color:#86efac; margin-top:4px;">✅ Nenhum cruzamento crítico de indícios detectado.</div>';
+
+      const guardCard = `
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:10px; margin-bottom:12px;">
+          <div style="background:#0b1220; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:11px; color:var(--muted); text-transform:uppercase;">🔌 Conciliação Real (GAS4YOU × WebPosto)</div>
+            <div style="font-size:16px; font-weight:800; color:${wpColor}; margin-top:4px;">${wpPct}% confirmado (${wp.ops_confirmadas_webposto || 0}/${wp.ops_em_alerta_total || 0} ops)</div>
+            <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+              ${wp.divergencias_webposto_qtd > 0 ? `🚨 ${wp.divergencias_webposto_qtd} divergência(s) de valor/desconto (até ${fmtBRL(wp.max_divergencia_rs)})` : (wpPct >= 80 ? '✅ Operações localizadas no WebPosto.' : '⚠️ Posto sem cobertura completa no WebPosto — trava de frota ativa.')}
+            </div>
+          </div>
+          <div style="background:#0b1220; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:11px; color:var(--muted); text-transform:uppercase;">🎯 Cruzamento de Indícios (Convergência)</div>
+            <div style="font-size:16px; font-weight:800; color:${convColor}; margin-top:4px;">${convScore}% — Risco ${escHtml(convNivel)} (${conv.qtd_indicios_cruzados || 0} indícios)</div>
+            <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">
+              ${conv.bloqueia_whitelist_frota ? '🔒 Whitelist de frota bloqueada automaticamente até conferência.' : '✅ Sem bloqueio de frota (frentistas variados + WebPosto confirmado).'}
+            </div>
+          </div>
+        </div>
+        ${(conv.indicios_cruzados || []).length ? `<div style="background:rgba(245,158,11,0.10); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:10px 12px; margin-bottom:12px;"><strong style="font-size:12px; color:#fde68a;">⚡ Indícios Cruzados Detectados pelo Motor:</strong>${indiciosHtml}</div>` : ''}
+      `;
+
+      const profileChips = Object.entries(p).filter(([_, v]) => v !== null && v !== undefined && typeof v !== 'object').map(([k, v]) =>
+        `<div class="ai-profile-chip"><span>${escHtml(k.replace(/_/g, ' '))}</span><strong>${escHtml(v === true ? 'Sim' : v === false ? 'Não' : v)}</strong></div>`
+      ).join('');
+
+      const highlightsHtml = (d.ai_evidence_highlights || []).length
+        ? `<ul style="margin:8px 0 0 18px; font-size:12.5px; line-height:1.5;">${d.ai_evidence_highlights.map(h => `<li>${escHtml(h)}</li>`).join('')}</ul>`
+        : '';
+
+      const opsRows = (d.operacoes_amostra || []).map(o => `<tr>
+        <td>#${o.id_operacao}</td>
+        <td>${escHtml(o.data_hora)}</td>
+        <td>${o.id_posto}</td>
+        <td>${escHtml(o.produto)}</td>
+        <td>${Number(o.litros || 0).toFixed(1)} L</td>
+        <td>${fmtBRL(o.total_rs)}</td>
+        <td class="money">${fmtBRL(o.desconto_rs)}</td>
+        <td>${escHtml(o.frentista || '—')}</td>
+        <td>${o.webposto_confirmado ? (o.webposto_divergencia_rs > 1 ? '🚨 Div. ' + fmtBRL(o.webposto_divergencia_rs) : '✅ WebPosto') : '⚠️ S/ WebPosto'}</td>
+        <td>${o.gap_min_anterior != null ? o.gap_min_anterior + ' min' : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="10" class="empty">Sem operações detalhadas.</td></tr>';
+
+      const aiCard = d.ai_summary
+        ? `<div style="background:rgba(124,58,237,0.12); border:1px solid rgba(167,139,250,0.4); border-radius:10px; padding:12px 14px; margin-bottom:12px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+              ${verdictBadgeHtml(d.ai_verdict, d.ai_confidence, d.triage_status)}
+              ${d.ai_priority ? `<span class="ai-prio-${escHtml(d.ai_priority)}" style="font-size:12px;">Prioridade ${escHtml(d.ai_priority.toUpperCase())}</span>` : ''}
+              ${d.ai_hypothesis_label ? `<span style="font-size:12px; color:var(--muted);">• ${escHtml(d.ai_hypothesis_label)}</span>` : ''}
+            </div>
+            <div style="font-size:14px; font-weight:600; line-height:1.45;">${escHtml(d.ai_summary)}</div>
+            ${d.ai_rationale ? `<p style="font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.5;">${escHtml(d.ai_rationale)}</p>` : ''}
+            ${d.ai_recommended_action ? `<div style="margin-top:8px; font-size:13px; color:#93c5fd;"><strong>👉 Ação recomendada:</strong> ${escHtml(d.ai_recommended_action)}</div>` : ''}
+            ${highlightsHtml}
+          </div>`
+        : `<div class="banner" style="margin-bottom:12px;">⏳ Este caso ainda não foi analisado pelo Gemini. Clique em <strong>🤖 Analisar / Reanalisar com Gemini</strong> acima.</div>`;
+
+      document.getElementById('aiMBody').innerHTML = `
+        ${aiCard}
+        ${guardCard}
+        ${profileChips ? `<h4 style="font-size:12px; color:var(--muted); text-transform:uppercase;">Perfil Comportamental 360°</h4><div class="ai-profile-grid">${profileChips}</div>` : ''}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:10px 0 6px;">Operações Relevantes (${(d.operacoes_amostra || []).length})</h4>
+        <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+          <table>
+            <thead><tr><th>Op</th><th>Data/Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total</th><th>Desconto</th><th>Frentista</th><th>WebPosto</th><th>Intervalo</th></tr></thead>
+            <tbody>${opsRows}</tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('aiCaseModalBackdrop').classList.add('open');
+    }
+
+    async function reanalyzeCurrentAiCase() {
+      if (!currentAiModalCase) return;
+      const ck = currentAiModalCase.case_key;
+      const btn = document.getElementById('aiMReanalyzeBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Consultando Gemini...';
+      try {
+        await apiFetch('/audit/ai/triage', {
+          method: 'POST',
+          body: JSON.stringify({ case_keys: [ck], force_reanalyze: true, only_pending: false, batch_size: 1 })
+        });
+        showToast('🤖 Parecer atualizado pelo Gemini!');
+        await openAiCaseModal(ck);
+        await loadAiCases();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🤖 Analisar / Reanalisar com Gemini';
+      }
+    }
+
+    async function applyCurrentAiCase(statusOverride) {
+      if (!currentAiModalCase) return;
+      const ck = currentAiModalCase.case_key;
+      const actor = document.getElementById('aiMActor').value.trim() || 'Auditor';
+      const note = document.getElementById('aiMNote').value.trim() || null;
+      const markFleet = document.getElementById('aiMMarkFleet').checked;
+      localStorage.setItem('audit_actor', actor);
+      const res = await apiFetch(`/audit/ai/cases/${encodeURIComponent(ck)}/apply`, {
+        method: 'POST',
+        body: JSON.stringify({
+          actor,
+          status_override: statusOverride || null,
+          note_override: note,
+          mark_as_fleet_override: statusOverride === 'justificada_frota' ? true : markFleet
+        })
+      });
+      closeAiCaseModal();
+      showToast(`✅ Caso aprovado! ${res.alertas_atualizados} alerta(s) marcados como "${statusLabel(res.novo_status_alertas)}".`);
+      await loadAll();
+    }
+
+    async function rejectCurrentAiCase() {
+      if (!currentAiModalCase) return;
+      const ck = currentAiModalCase.case_key;
+      const actor = document.getElementById('aiMActor').value.trim() || 'Auditor';
+      await apiFetch(`/audit/ai/cases/${encodeURIComponent(ck)}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ actor })
+      });
+      closeAiCaseModal();
+      showToast('✖️ Sugestão descartada — alertas mantidos abertos.', 'warn');
+      await loadAiCases();
+    }
+
+    // -- Chat Copiloto de Auditoria (Gemini) ----------------------------------
+    let aiChatHistory = [];
+
+    function formatChatMarkdown(text) {
+      let safe = escHtml(text || '');
+      safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/`([^`]+)`/g, '<code style="background:rgba(148,163,184,0.16); padding:1px 5px; border-radius:4px;">$1</code>');
+      return safe;
+    }
+
+    function appendChatBubble(role, text, refs = []) {
+      const feed = document.getElementById('aiChatFeed');
+      if (!feed) return;
+      const div = document.createElement('div');
+      div.className = `chat-msg ${role}`;
+      div.innerHTML = role === 'assistant' ? formatChatMarkdown(text) : escHtml(text);
+      if (role === 'assistant' && refs && refs.length) {
+        const refRow = document.createElement('div');
+        refRow.className = 'chat-msg-refs';
+        refRow.innerHTML = refs.map(ck =>
+          `<button class="chat-chip" style="font-size:11px; padding:4px 9px;" onclick="openAiCaseModal('${escHtml(ck)}')">👁️ Abrir Dossiê ${escHtml(ck)}</button>`
+        ).join('');
+        div.appendChild(refRow);
+      }
+      feed.appendChild(div);
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    function clearAiChat() {
+      aiChatHistory = [];
+      const feed = document.getElementById('aiChatFeed');
+      if (feed) {
+        feed.innerHTML = '<div class="chat-msg assistant">Conversa reiniciada! Pode fazer sua próxima pergunta sobre a auditoria.</div>';
+      }
+    }
+
+    function sendQuickChat(question) {
+      const inp = document.getElementById('aiChatInput');
+      if (inp) inp.value = question;
+      sendAiChat();
+    }
+
+    async function sendAiChat() {
+      const inp = document.getElementById('aiChatInput');
+      const btn = document.getElementById('aiChatSendBtn');
+      const question = (inp?.value || '').trim();
+      if (!question) return;
+
+      inp.value = '';
+      appendChatBubble('user', question);
+      const loadingDiv = document.createElement('div');
+      loadingDiv.className = 'chat-msg assistant';
+      loadingDiv.textContent = '⏳ Consultando base de auditoria e Google Gemini...';
+      const feed = document.getElementById('aiChatFeed');
+      feed.appendChild(loadingDiv);
+      feed.scrollTop = feed.scrollHeight;
+
+      btn.disabled = true;
+      try {
+        const postoVal = document.getElementById('gPosto').value;
+        const res = await apiFetch('/audit/ai/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            question,
+            id_posto: postoVal ? Number(postoVal) : null,
+            history: aiChatHistory.slice(-6)
+          })
+        });
+        loadingDiv.remove();
+        appendChatBubble('assistant', res.resposta, res.casos_referenciados || []);
+        aiChatHistory.push({ role: 'user', text: question });
+        aiChatHistory.push({ role: 'assistant', text: res.resposta });
+      } catch (e) {
+        loadingDiv.textContent = '⚠️ Não foi possível consultar o Copiloto IA. Verifique se GEMINI_API_KEY está configurada no .env.';
+      } finally {
+        btn.disabled = false;
+        inp.focus();
+      }
+    }
+
+    // -- Dossie "Rede do Frentista" (Grafo Operador x Multiplas Contas) -------
+    let currentNetworkDetail = null;
+    let netSearchTimer = null;
+
+    function debounceNetworks() {
+      clearTimeout(netSearchTimer);
+      netSearchTimer = setTimeout(() => loadAttendantNetworks(), 250);
+    }
+
+    function resetNetworkFilters() {
+      document.getElementById('netPosto').value = '';
+      document.getElementById('netRisk').value = '';
+      document.getElementById('netMinAcc').value = '2';
+      document.getElementById('netSearch').value = '';
+      loadAttendantNetworks();
+    }
+
+    function netVerdictBadge(p) {
+      if (!p || !p.ai_verdict) return '<span class="ai-badge pendente">⏳ Não analisada</span>';
+      const labels = {
+        investigacao_urgente: ['confirmada', '🚨 Investigação Urgente'],
+        monitorar_de_perto: ['em_analise', '🔎 Monitorar de Perto'],
+        padrao_operacional_normal: ['justificada_outro', '✅ Padrão Normal']
+      };
+      const [cls, lbl] = labels[p.ai_verdict] || ['em_analise', p.ai_verdict];
+      return `<span class="ai-badge ${cls}">${lbl}</span> <span class="ai-conf">${p.ai_confidence ?? '—'}%</span>`;
+    }
+
+    async function loadAttendantNetworks() {
+      const params = new URLSearchParams();
+      const posto = document.getElementById('netPosto')?.value;
+      const risk = document.getElementById('netRisk')?.value;
+      const minAcc = document.getElementById('netMinAcc')?.value || '1';
+      const search = (document.getElementById('netSearch')?.value || '').trim();
+      const gIni = document.getElementById('gInicio')?.value;
+      const gFim = document.getElementById('gFim')?.value;
+      if (posto) params.set('id_posto', posto);
+      if (risk) params.set('risk_level', risk);
+      if (minAcc) params.set('min_accounts', minAcc);
+      if (search) params.set('search', search);
+      if (gIni) params.set('data_inicio', gIni);
+      if (gFim) params.set('data_fim', gFim);
+      params.set('limit', '80');
+
+      const data = await apiFetch('/audit/attendants/networks?' + params.toString());
+      const r = data.resumo || {};
+      document.getElementById('cntNetwork').textContent = fmtNum(r.frentistas_com_rede || 0);
+      document.getElementById('netKpiFrent').textContent = fmtNum(r.frentistas_com_rede || 0);
+      document.getElementById('netKpiCrit').textContent = fmtNum((r.redes_criticas || 0) + (r.redes_altas || 0));
+      document.getElementById('netKpiCritSub').textContent = `Críticas: ${fmtNum(r.redes_criticas || 0)} | Altas: ${fmtNum(r.redes_altas || 0)}`;
+      document.getElementById('netKpiContas').textContent = fmtNum(r.contas_concentradas_total || 0);
+      document.getElementById('netKpiDesc').textContent = fmtBRL(r.desconto_total_redes_rs || 0);
+
+      const rows = data.redes || [];
+      const tbody = document.getElementById('networkBody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhuma rede concentrada encontrada para os filtros selecionados (dica: diminua o mínimo de contas ou verifique se o posto já está sincronizado com o WebPosto).</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map(n => {
+        const riskCls = n.nivel_risco === 'critico' ? 'confirmada' : (n.nivel_risco === 'alto' ? 'em_analise' : 'pendente');
+        const pills = (n.contas_vinculadas || []).slice(0, 4).map(c =>
+          `<button class="chat-chip" style="font-size:10.5px; padding:3px 8px; margin:2px 2px 0 0;" onclick="openAiCaseModal('${escHtml(c.case_key)}')" title="${escHtml(c.cliente_nome)} — ${c.ops_com_frentista}/${c.ops_totais_conta} ops (${c.share_frentista_pct}%) • ${fmtBRL(c.desconto_com_frentista_rs)}"><strong>${escHtml(c.id_tx_pessoa)}</strong> ${c.share_frentista_pct}% (${fmtBRL(c.desconto_com_frentista_rs)})</button>`
+        ).join('');
+        const extra = (n.contas_vinculadas || []).length > 4 ? `<span style="font-size:11px; color:var(--muted);">+${n.contas_vinculadas.length - 4}</span>` : '';
+        return `<tr>
+          <td>
+            <button class="link-btn" onclick="openAttendantXray('${escHtml(n.nome_frentista)}', '${escHtml(n.frentista_mascarado)}')">${escHtml(n.nome_frentista)}</button>
+            <div style="font-size:11px; color:var(--muted);">${escHtml(n.frentista_mascarado)} • ${fmtNum(n.total_ops_frentista)} ops totais</div>
+          </td>
+          <td><strong>${n.id_posto_principal}</strong><div style="font-size:11px; color:var(--muted);">${escHtml((n.posto_nome || '').slice(0, 24))} (${n.frentistas_ativos_no_posto} frent.)</div></td>
+          <td style="max-width:320px;">
+            <div style="font-size:12px; margin-bottom:2px;"><strong>${n.contas_concentradas_qtd}</strong> conta(s) concentrada(s) (${n.contas_com_alerta_qtd} c/ alerta)</div>
+            <div>${pills} ${extra}</div>
+          </td>
+          <td>
+            <div class="money">${fmtBRL(n.desconto_rede_concentrada_rs)}</div>
+            <div style="font-size:11px; color:var(--muted);">Mov: ${fmtBRL(n.valor_rede_concentrada_rs)}</div>
+          </td>
+          <td style="font-size:11.5px;">
+            <div>🚨 <strong>${n.alertas_proprios_frentista}</strong> próprios / ${n.alertas_abertos_contas_rede} contas</div>
+            <div>⚡ <strong>${n.repeticoes_rapidas_10m}</strong> rep. ≤10m • 🌙 ${n.pct_virada_turno}% virada</div>
+          </td>
+          <td><span class="ai-badge ${riskCls}">${n.indice_risco_rede}% ${escHtml(n.nivel_risco.toUpperCase())}</span></td>
+          <td>${netVerdictBadge(n.parecer_ia)}</td>
+          <td>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button style="padding:5px 8px; font-size:12px;" onclick="openNetworkModal('${escHtml(n.attendant_key)}')">🕸️ Dossiê</button>
+              <button class="btn-ai" style="padding:5px 8px; font-size:12px;" onclick="analyzeNetworkQuick('${escHtml(n.attendant_key)}')">🤖 IA</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function closeNetworkModal() {
+      document.getElementById('networkModalBackdrop').classList.remove('open');
+      currentNetworkDetail = null;
+    }
+
+    async function openNetworkModal(attKey) {
+      const d = await apiFetch(`/audit/attendants/networks/${encodeURIComponent(attKey)}`);
+      currentNetworkDetail = d;
+      document.getElementById('netMTitle').textContent = `🕸️ Rede do Frentista: ${d.nome_frentista}`;
+      document.getElementById('netMSub').textContent = `${d.frentista_mascarado} • Posto ${d.id_posto_principal} (${d.posto_nome}, ${d.frentistas_ativos_no_posto} frentistas ativos) • ${d.contas_concentradas_qtd} conta(s) concentrada(s) • Desconto consolidado: ${fmtBRL(d.desconto_rede_concentrada_rs)}`;
+
+      const p = d.parecer_ia;
+      const waBtn = document.getElementById('netMCopyWaBtn');
+      if (waBtn) waBtn.style.display = (p && p.ai_whatsapp_text) ? 'inline-flex' : 'none';
+
+      const aiCard = (p && p.ai_summary)
+        ? `<div style="background:rgba(124,58,237,0.13); border:1px solid rgba(167,139,250,0.42); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+              ${netVerdictBadge(p)}
+              <span style="font-size:11.5px; color:var(--muted);">Modelo: ${escHtml(p.ai_model || 'Gemini')}</span>
+            </div>
+            <div style="font-size:14px; font-weight:700; line-height:1.45;">${escHtml(p.ai_summary)}</div>
+            ${p.ai_pattern ? `<p style="font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.5;">${escHtml(p.ai_pattern)}</p>` : ''}
+            ${(p.ai_top_accounts || []).length ? `<div style="margin-top:8px; font-size:12px; color:#fde68a; font-weight:700;">🎯 Contas mais suspeitas na rede:</div><ul style="margin:4px 0 0 18px; font-size:12.5px; line-height:1.5;">${p.ai_top_accounts.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''}
+            ${(p.ai_cftv_script || []).length ? `<div style="margin-top:8px; font-size:12px; color:#93c5fd; font-weight:700;">📹 Roteiro de Conferência (CFTV + Caixa WebPosto):</div><ol style="margin:4px 0 0 18px; font-size:12.5px; line-height:1.55;">${p.ai_cftv_script.map(x => `<li>${escHtml(x)}</li>`).join('')}</ol>` : ''}
+          </div>`
+        : `<div class="banner" style="margin-bottom:12px;">⏳ Clique em <strong>🤖 Analisar Rede com Gemini</strong> acima para gerar o diagnóstico investigativo completo, o roteiro de CFTV/caixa e o resumo para WhatsApp.</div>`;
+
+      const accRows = (d.contas_vinculadas || []).map(c => `<tr>
+        <td><button class="link-btn" onclick="openCustomerXray('${escHtml(c.id_tx_pessoa)}')">${escHtml(c.cliente_nome)} (ID ${escHtml(c.id_tx_pessoa)})</button></td>
+        <td><strong>${c.ops_com_frentista}</strong> / ${c.ops_totais_conta}</td>
+        <td><span class="ai-badge ${c.share_frentista_pct >= 65 ? 'confirmada' : 'em_analise'}">${c.share_frentista_pct}%</span></td>
+        <td class="money">${fmtBRL(c.desconto_com_frentista_rs)}</td>
+        <td>${fmtBRL(c.valor_com_frentista_rs)}</td>
+        <td>${c.alertas_abertos} (${escHtml((c.regras_abertas || []).slice(0, 2).join(', ') || '—')})</td>
+        <td>${escHtml(c.primeiro_dia)} → ${escHtml(c.ultimo_dia)}</td>
+        <td><button style="padding:4px 8px; font-size:11.5px;" onclick="closeNetworkModal(); openAiCaseModal('${escHtml(c.case_key)}')">👁️ Caso</button></td>
+      </tr>`).join('');
+
+      const opsRows = (d.operacoes_rede || []).slice(0, 25).map(o => `<tr>
+        <td>#${o.id_operacao}</td>
+        <td>${escHtml(o.data_hora)}</td>
+        <td><code>${escHtml(o.id_tx_pessoa)}</code> ${escHtml((o.cliente_nome || '').slice(0, 18))}</td>
+        <td>${escHtml(o.produto)}</td>
+        <td>${Number(o.litros || 0).toFixed(1)} L</td>
+        <td>${fmtBRL(o.total_rs)}</td>
+        <td class="money">${fmtBRL(o.desconto_rs)}</td>
+        <td>${o.gap_min_mesmo_cliente != null ? o.gap_min_mesmo_cliente + ' min' : '—'}</td>
+      </tr>`).join('') || '<tr><td colspan="8" class="empty">Sem operações detalhadas.</td></tr>';
+
+      document.getElementById('netMBody').innerHTML = `
+        ${aiCard}
+        <div class="ai-profile-grid">
+          <div class="ai-profile-chip"><span>Risco da Rede</span><strong style="color:${d.indice_risco_rede >= 75 ? '#fca5a5' : '#fde68a'};">${d.indice_risco_rede}% (${escHtml(d.nivel_risco.toUpperCase())})</strong></div>
+          <div class="ai-profile-chip"><span>Contas Concentradas</span><strong>${d.contas_concentradas_qtd} contas</strong></div>
+          <div class="ai-profile-chip"><span>Desconto na Rede</span><strong class="money">${fmtBRL(d.desconto_rede_concentrada_rs)}</strong></div>
+          <div class="ai-profile-chip"><span>Repetições ≤10 min</span><strong>${d.repeticoes_rapidas_10m}</strong></div>
+          <div class="ai-profile-chip"><span>% em Virada de Turno</span><strong>${d.pct_virada_turno}%</strong></div>
+          <div class="ai-profile-chip"><span>Frentistas no Posto</span><strong>${d.frentistas_ativos_no_posto} ativos</strong></div>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:12px 0 6px;">Contas Concentradas neste Operador (${(d.contas_vinculadas || []).length})</h4>
+        <div class="table-wrap" style="max-height:240px; overflow-y:auto; margin-bottom:14px;">
+          <table>
+            <thead><tr><th>Conta / Cliente</th><th>Ops c/ Op.</th><th>Concentração</th><th>Desconto (R$)</th><th>Total (R$)</th><th>Alertas Abertos</th><th>Período</th><th>Dossiê</th></tr></thead>
+            <tbody>${accRows}</tbody>
+          </table>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:10px 0 6px;">Timeline das Últimas Operações na Rede (${(d.operacoes_rede || []).slice(0, 25).length})</h4>
+        <div class="table-wrap" style="max-height:220px; overflow-y:auto;">
+          <table>
+            <thead><tr><th>Op</th><th>Data/Hora</th><th>Conta</th><th>Produto</th><th>Litros</th><th>Total</th><th>Desconto</th><th>Gap Cliente</th></tr></thead>
+            <tbody>${opsRows}</tbody>
+          </table>
+        </div>
+      `;
+      document.getElementById('networkModalBackdrop').classList.add('open');
+    }
+
+    async function analyzeNetworkQuick(attKey) {
+      showToast('🤖 Consultando Gemini para a Rede do Frentista... aguarde alguns segundos.');
+      await apiFetch(`/audit/ai/attendant-network/${encodeURIComponent(attKey)}/analyze`, { method: 'POST' });
+      showToast('✅ Parecer da Rede do Frentista gerado!');
+      await loadAttendantNetworks();
+      await openNetworkModal(attKey);
+    }
+
+    async function analyzeCurrentNetworkWithAi() {
+      if (!currentNetworkDetail) return;
+      const attKey = currentNetworkDetail.attendant_key;
+      const btn = document.getElementById('netMAnalyzeBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Analisando rede com Gemini...';
+      try {
+        await apiFetch(`/audit/ai/attendant-network/${encodeURIComponent(attKey)}/analyze`, { method: 'POST' });
+        showToast('🤖 Dossiê da Rede do Frentista atualizado pelo Gemini!');
+        await openNetworkModal(attKey);
+        await loadAttendantNetworks();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🤖 Analisar Rede com Gemini';
+      }
+    }
+
+    async function copyNetworkWa() {
+      const txt = currentNetworkDetail?.parecer_ia?.ai_whatsapp_text;
+      if (!txt) return;
+      await navigator.clipboard.writeText(txt);
+      showToast('📋 Dossiê da Rede copiado para WhatsApp!');
+    }
+
     async function loadAll() {
       await loadDashboard();
-      await Promise.all([loadAlerts(), loadRanking(), loadWebPostoStatus()]);
+      await Promise.all([loadAiCases(), loadAttendantNetworks(), loadAlerts(), loadRanking(), loadAnalytics(), loadWebPostoStatus()]);
     }
 
     loadAll();
   </script>
 </body>
+
 </html>

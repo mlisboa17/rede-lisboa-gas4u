@@ -1,0 +1,30 @@
+# Ambientes locais, caches e Git
+.git/
+.gitignore
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+node_modules/
+.claude/
+
+# Segredos, dados LGPD e banco local (NUNCA embutir na imagem Docker!)
+.env
+.env.*
+postos_gasforyou.json
+clientes_gasforyou*
+data/
+webhook_logs/
+*.db
+*.sqlite
+*.sqlite3
+
+# Arquivos nao necessarios em runtime
+legacy/
+tests/
+pytest.ini
+check_status.py
+listar_clientes.py
+scripts/*.ps1
+scripts/*.ts
+*.md

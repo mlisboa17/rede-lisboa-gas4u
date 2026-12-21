@@ -274,6 +274,29 @@ def enrich_from_webposto_records(
         if not cpf_frent and not nome_frent and not cpf_caixa:
             continue
 
+        wp_valor = _parse_float(
+            _pick(
+                raw,
+                (
+                    "total_sem_desconto",
+                    "valor_bruto",
+                    "valorbruto",
+                    "valortotal",
+                    "valor_total",
+                    "valor",
+                    "total",
+                ),
+            )
+        )
+        wp_litros = _parse_float(
+            _pick(raw, ("litros", "quantidade", "quantidadelitros", "quantidade_litros", "volume"))
+        )
+        wp_desc_raw = _pick(
+            raw,
+            ("desconto", "valor_desconto", "valordesconto", "desconto_total", "descontototal", "descontovalor"),
+        )
+        wp_desconto = _parse_float(wp_desc_raw) if wp_desc_raw not in (None, "") else None
+
         id_op_raw = _pick(raw, ("id_operacao", "id_operacao_gas4u", "operacao_id", "idoperacaogas4u"))
         if id_op_raw is not None:
             try:
@@ -283,6 +306,11 @@ def enrich_from_webposto_records(
                         "cpf_frentista": cpf_frent,
                         "nome_frentista": nome_frent,
                         "cpf_caixa": cpf_caixa,
+                        "webposto_confirmado": 1,
+                        "webposto_valor": wp_valor if wp_valor > 0 else None,
+                        "webposto_litros": wp_litros if wp_litros > 0 else None,
+                        "webposto_desconto": wp_desconto,
+                        "webposto_divergencia_rs": None,
                     }
                 )
                 continue
@@ -304,23 +332,9 @@ def enrich_from_webposto_records(
                 "id_posto": id_posto,
                 "dts": dts,
                 "dias": sorted({d.strftime("%Y-%m-%d") for d in dts}),
-                "valor": _parse_float(
-                    _pick(
-                        raw,
-                        (
-                            "total_sem_desconto",
-                            "valor_bruto",
-                            "valorbruto",
-                            "valortotal",
-                            "valor_total",
-                            "valor",
-                            "total",
-                        ),
-                    )
-                ),
-                "litros": _parse_float(
-                    _pick(raw, ("litros", "quantidade", "quantidadelitros", "quantidade_litros", "volume"))
-                ),
+                "valor": wp_valor,
+                "litros": wp_litros,
+                "desconto": wp_desconto,
                 "cpf_frentista": cpf_frent,
                 "nome_frentista": nome_frent,
                 "cpf_caixa": cpf_caixa,
@@ -340,7 +354,7 @@ def enrich_from_webposto_records(
                 dict(r)
                 for r in conn.execute(
                     f"""
-                    SELECT id_operacao, id_posto, data_hora, data_dia, total, total_sem_desconto, litros
+                    SELECT id_operacao, id_posto, data_hora, data_dia, total, total_sem_desconto, desconto, litros
                     FROM operations
                     WHERE id_posto IN ({placeholders_p}) AND data_dia IN ({placeholders_d})
                     """,
@@ -392,12 +406,26 @@ def enrich_from_webposto_records(
 
             if best_op is not None:
                 used_ops.add(int(best_op["id_operacao"]))
+                div_rs = 0.0
+                if cand.get("desconto") is not None:
+                    div_rs = max(div_rs, round(abs(float(best_op.get("desconto") or 0.0) - float(cand["desconto"])), 2))
+                if cand["valor"] > 0:
+                    diff_bruto = abs(float(best_op["total_sem_desconto"]) - cand["valor"])
+                    diff_liq = abs(float(best_op["total"]) - cand["valor"])
+                    min_val_diff = round(min(diff_bruto, diff_liq), 2)
+                    if min_val_diff > value_tolerance:
+                        div_rs = max(div_rs, min_val_diff)
                 matched_updates.append(
                     {
                         "id_operacao": int(best_op["id_operacao"]),
                         "cpf_frentista": cand["cpf_frentista"],
                         "nome_frentista": cand["nome_frentista"],
                         "cpf_caixa": cand["cpf_caixa"],
+                        "webposto_confirmado": 1,
+                        "webposto_valor": cand["valor"] if cand["valor"] > 0 else None,
+                        "webposto_litros": cand["litros"] if cand["litros"] > 0 else None,
+                        "webposto_desconto": cand.get("desconto"),
+                        "webposto_divergencia_rs": div_rs,
                     }
                 )
                 fuzzy_matched += 1

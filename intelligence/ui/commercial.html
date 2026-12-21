@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,205 +18,774 @@
       --danger: #ef4444;
       --info: #38bdf8;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
     }
+
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
       padding: 16px 24px;
-      display: flex; flex-wrap: wrap; gap: 12px;
-      align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
     }
-    .brand { display: flex; align-items: center; gap: 12px; }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .brand-icon {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.45);
-      display: flex; align-items: center; justify-content: center; font-size: 20px;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
     }
-    .brand h1 { font-size: 18px; font-weight: 700; }
-    .brand small { color: var(--muted); font-size: 12px; display: block; }
-    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+      display: block;
+    }
+
+    .nav-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     .nav-pill {
-      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      text-decoration: none; color: var(--muted); border: 1px solid transparent; transition: all 0.15s;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--muted);
+      border: 1px solid transparent;
+      transition: all 0.15s;
     }
-    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
-    .nav-pill.active { color: #a7f3d0; background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .nav-pill:hover {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border);
+    }
+
+    .nav-pill.active {
+      color: #a7f3d0;
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.45);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     .tab-count {
-      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
-      font-size: 11px; background: rgba(148, 163, 184, 0.16); color: var(--text);
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
     }
+
     .toast-stack {
-      position: fixed; right: 20px; bottom: 20px; z-index: 90;
-      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
     }
+
     .toast {
-      background: #0d241f; border: 1px solid #2b5c50; color: var(--text);
-      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45); pointer-events: auto;
+      background: #0d241f;
+      border: 1px solid #2b5c50;
+      color: var(--text);
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      pointer-events: auto;
       animation: toastIn 0.2s ease-out;
     }
-    .toast.ok { border-color: rgba(16, 185, 129, 0.65); color: #a7f3d0; }
-    .toast.warn { border-color: rgba(245, 158, 11, 0.65); color: #fde68a; }
-    .toast.err { border-color: rgba(239, 68, 68, 0.65); color: #fecaca; }
-    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    .wa-bubble {
-      max-width: 390px; font-size: 12.5px; color: #e9edef; white-space: pre-line; line-height: 1.48;
-      background: #005c4b; border: 1px solid #0b7a64; padding: 10px 12px;
-      border-radius: 12px 12px 12px 3px; position: relative; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-    }
-    .wa-bubble-foot {
-      display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; font-size: 10px; color: rgba(233, 237, 239, 0.72);
-    }
-    .bulk-bar {
-      display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45);
-      border-radius: 10px; padding: 9px 14px; margin-bottom: 12px; font-size: 13px;
-    }
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
-      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      max-width: 760px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 22px;
-    }
-    .modal h3 { font-size: 17px; margin-bottom: 6px; }
-    .edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
-    @media (max-width: 720px) { .edit-grid { grid-template-columns: 1fr; } }
-    textarea.wa-editor {
-      width: 100%; min-height: 210px; background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
-      font-family: inherit; font-size: 13px; line-height: 1.5; resize: vertical;
-    }
-    .wa-phone-stage {
-      background: #0b141a; border: 1px solid var(--border); border-radius: 12px; padding: 14px;
-      display: flex; flex-direction: column; justify-content: space-between;
-    }
-    button, .btn {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 13px; font-size: 13px; font-weight: 600;
-      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
-    }
-    button:hover, .btn:hover { background: #1c3831; border-color: #2f5c51; }
-    .btn-primary { background: var(--accent); color: #052e1e; border-color: var(--accent); }
-    .btn-primary:hover { background: #34d399; }
-    .btn-danger { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border-color: rgba(239, 68, 68, 0.4); }
-    .btn-gold { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.4); }
 
-    main { max-width: 1400px; margin: 0 auto; padding: 20px 24px 60px; }
+    .toast.ok {
+      border-color: rgba(16, 185, 129, 0.65);
+      color: #a7f3d0;
+    }
+
+    .toast.warn {
+      border-color: rgba(245, 158, 11, 0.65);
+      color: #fde68a;
+    }
+
+    .toast.err {
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fecaca;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .wa-bubble {
+      max-width: 390px;
+      font-size: 12.5px;
+      color: #e9edef;
+      white-space: pre-line;
+      line-height: 1.48;
+      background: #005c4b;
+      border: 1px solid #0b7a64;
+      padding: 10px 12px;
+      border-radius: 12px 12px 12px 3px;
+      position: relative;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .wa-bubble-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 6px;
+      font-size: 10px;
+      color: rgba(233, 237, 239, 0.72);
+    }
+
+    .bulk-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      border-radius: 10px;
+      padding: 9px 14px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 760px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px;
+    }
+
+    .modal h3 {
+      font-size: 17px;
+      margin-bottom: 6px;
+    }
+
+    .edit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .edit-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    textarea.wa-editor {
+      width: 100%;
+      min-height: 210px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .wa-phone-stage {
+      background: #0b141a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: #6ee7b7;
+      padding: 0;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      text-decoration: underline dotted;
+    }
+
+    .link-btn:hover {
+      background: none;
+      color: #a7f3d0;
+    }
+
+    .xray-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .xray-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .xray-kpi label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: block;
+    }
+
+    .xray-kpi .v {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    .month-bars {
+      display: flex;
+      gap: 6px;
+      align-items: flex-end;
+      height: 92px;
+      padding-top: 18px;
+      overflow-x: auto;
+    }
+
+    .m-col {
+      flex: 1;
+      min-width: 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+
+    .m-bar {
+      width: 100%;
+      max-width: 34px;
+      background: linear-gradient(180deg, #10b981, #059669);
+      border-radius: 4px 4px 0 0;
+      min-height: 4px;
+    }
+
+    .m-lbl {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .m-val {
+      font-size: 10px;
+      color: #a7f3d0;
+      font-weight: 700;
+    }
+
+    button,
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover,
+    .btn:hover {
+      background: #1c3831;
+      border-color: #2f5c51;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #052e1e;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #34d399;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .btn-gold {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+
     .banner {
       background: rgba(16, 185, 129, 0.08);
       border: 1px solid rgba(16, 185, 129, 0.3);
-      border-radius: 10px; padding: 10px 14px; font-size: 13px; color: #a7f3d0;
-      margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: #a7f3d0;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
     }
+
     .kpis {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 14px; margin-bottom: 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
     }
+
     .kpi {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
     }
-    .kpi label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi .val { font-size: 26px; font-weight: 700; margin-top: 6px; }
-    .kpi .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .val.accent { color: var(--accent); }
-    .val.gold { color: var(--gold); }
-    .val.danger { color: #f87171; }
+
+    .kpi label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .kpi .val {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .kpi .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .val.accent {
+      color: var(--accent);
+    }
+
+    .val.gold {
+      color: var(--gold);
+    }
+
+    .val.danger {
+      color: #f87171;
+    }
 
     .panel {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 12px; padding: 18px; margin-bottom: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
     }
+
     .panel-head {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
     }
-    .panel h2 { font-size: 15px; font-weight: 700; }
 
-    .funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .panel h2 {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .funnel {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+
     .seg-card {
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 12px; cursor: pointer; transition: border-color 0.15s;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s;
     }
-    .seg-card:hover { border-color: var(--accent); }
-    .seg-card .name { font-size: 12px; color: var(--muted); }
-    .seg-card .cnt { font-size: 24px; font-weight: 700; margin: 4px 0; }
-    .seg-card .act { font-size: 11px; color: #a7f3d0; }
 
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
-    .tab { background: transparent; border: 1px solid transparent; color: var(--muted); }
-    .tab.active { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+    .seg-card:hover {
+      border-color: var(--accent);
+    }
 
-    .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+    .seg-card .name {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .seg-card .cnt {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+
+    .seg-card .act {
+      font-size: 11px;
+      color: #a7f3d0;
+    }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+    }
+
+    .tab.active {
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #a7f3d0;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
     .global-filters {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-      padding: 12px 16px; margin-bottom: 18px;
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
     }
-    .filter-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .filter-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
-    .btn-ghost {
-      background: transparent; border: 1px dashed var(--border); color: var(--muted); padding: 7px 11px; font-size: 12px;
-    }
-    .btn-ghost:hover { color: var(--text); border-color: var(--accent); background: rgba(16, 185, 129, 0.08); }
-    select, input[type="text"], input[type="date"], input[type="search"], input[type="number"] {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 13px;
-    }
-    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
-    label.chk { font-size: 13px; display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; }
 
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th {
-      text-align: left; padding: 10px; color: var(--muted); font-size: 11px;
-      text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid var(--border);
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
     }
-    td { padding: 10px; border-bottom: 1px solid rgba(32, 61, 54, 0.6); vertical-align: middle; }
-    tr:hover td { background: rgba(255, 255, 255, 0.02); }
+
+    .filter-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px dashed var(--border);
+      color: var(--muted);
+      padding: 7px 11px;
+      font-size: 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--text);
+      border-color: var(--accent);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    select,
+    input[type="text"],
+    input[type="date"],
+    input[type="search"],
+    input[type="number"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+    }
+
+    label.chk {
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      text-align: left;
+      padding: 10px;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(32, 61, 54, 0.6);
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
 
     .badge {
-      display: inline-block; padding: 3px 8px; border-radius: 999px;
-      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
     }
-    .b-vip { background: rgba(245, 158, 11, 0.2); color: #fde68a; }
-    .b-ok { background: rgba(16, 185, 129, 0.2); color: #86efac; }
-    .b-warn { background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
-    .b-risk { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+
+    .b-vip {
+      background: rgba(245, 158, 11, 0.2);
+      color: #fde68a;
+    }
+
+    .b-ok {
+      background: rgba(16, 185, 129, 0.2);
+      color: #86efac;
+    }
+
+    .b-warn {
+      background: rgba(56, 189, 248, 0.2);
+      color: #bae6fd;
+    }
+
+    .b-risk {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+
     .msg-preview {
-      max-width: 360px; font-size: 12px; color: #cbd5e1; white-space: pre-line;
-      background: #091412; border: 1px solid var(--border); padding: 8px; border-radius: 8px;
+      max-width: 360px;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-line;
+      background: #091412;
+      border: 1px solid var(--border);
+      padding: 8px;
+      border-radius: 8px;
     }
-    .row-btns { display: flex; flex-wrap: wrap; gap: 5px; }
-    .row-btns button { padding: 5px 8px; font-size: 11px; }
-    .empty { text-align: center; color: var(--muted); padding: 32px; }
-    .err-bar { background: rgba(239, 68, 68, 0.18); border: 1px solid var(--danger); color: #fecaca; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; display: none; }
-    .ok-bar { background: rgba(16, 185, 129, 0.14); border: 1px solid var(--accent); color: #a7f3d0; padding: 10px 14px; border-radius: 8px; margin-top: 12px; display: none; font-size: 13px; }
+
+    .row-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .row-btns button {
+      padding: 5px 8px;
+      font-size: 11px;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 32px;
+    }
+
+    .err-bar {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid var(--danger);
+      color: #fecaca;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    .ok-bar {
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid var(--accent);
+      color: #a7f3d0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-top: 12px;
+      display: none;
+      font-size: 13px;
+    }
+
     .dropzone {
-      border: 2px dashed #2f5c51; border-radius: 12px; padding: 24px; text-align: center;
-      background: rgba(21, 42, 37, 0.65); cursor: pointer; transition: border-color 0.15s, background 0.15s;
+      border: 2px dashed #2f5c51;
+      border-radius: 12px;
+      padding: 24px;
+      text-align: center;
+      background: rgba(21, 42, 37, 0.65);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
       margin-top: 14px;
     }
-    .dropzone.dragover { border-color: var(--accent); background: rgba(16, 185, 129, 0.16); }
-    .dropzone h3 { font-size: 15px; margin-bottom: 6px; }
-    .dropzone p { font-size: 12px; color: var(--muted); }
-    .enrich-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .enrich-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
-    .enrich-card label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-    .enrich-card .v { font-size: 22px; font-weight: 700; margin-top: 4px; }
+
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(16, 185, 129, 0.16);
+    }
+
+    .dropzone h3 {
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+
+    .dropzone p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .enrich-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .enrich-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .enrich-card label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .enrich-card .v {
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
   </style>
 </head>
+
 <body>
   <header>
     <div class="brand">
@@ -242,7 +812,8 @@
   <main>
     <div id="errBar" class="err-bar"></div>
     <div class="banner">
-      <span>🛡️ <strong>LGPD & Blindagem Comercial:</strong> Telefones mascarados, cooldown 21d, Opt-out imediato e contas com anomalia de alta prioridade isoladas automaticamente de VIPs e campanhas.</span>
+      <span>🛡️ <strong>LGPD & Blindagem Comercial:</strong> Telefones mascarados, cooldown 21d, Opt-out imediato e
+        contas com anomalia de alta prioridade isoladas automaticamente de VIPs e campanhas.</span>
       <span id="refDateInfo"></span>
     </div>
 
@@ -261,12 +832,30 @@
     </section>
 
     <section class="kpis">
-      <div class="kpi"><label>Base Elegível de Clientes</label><div class="val" id="kTotal">—</div><div class="sub" id="kTel">Com telefone: —</div></div>
-      <div class="kpi"><label>⭐ VIPs Reais em Risco</label><div class="val gold" id="kVipRisk">—</div><div class="sub" id="kVipRev">Receita/mês em risco: —</div></div>
-      <div class="kpi"><label>Inativos 30+ Dias</label><div class="val danger" id="kInativos">—</div><div class="sub" id="kInatRev">Histórico: —</div></div>
-      <div class="kpi"><label>Ciclo Ultrapassado</label><div class="val accent" id="kCiclo">—</div><div class="sub">Antes de completar 30 dias</div></div>
-      <div class="kpi"><label>Queda Freq. / Migração</label><div class="val" id="kQueda">—</div><div class="sub" id="kMigra">Migrando de posto: —</div></div>
-      <div class="kpi"><label>🚫 Excluídas (Anomalia)</label><div class="val danger" id="kExcluidas">—</div><div class="sub" id="kRoiSub">Fora de VIP e WhatsApp</div></div>
+      <div class="kpi"><label>Base Elegível de Clientes</label>
+        <div class="val" id="kTotal">—</div>
+        <div class="sub" id="kTel">Com telefone: —</div>
+      </div>
+      <div class="kpi"><label>⭐ VIPs Reais em Risco</label>
+        <div class="val gold" id="kVipRisk">—</div>
+        <div class="sub" id="kVipRev">Receita/mês em risco: —</div>
+      </div>
+      <div class="kpi"><label>Inativos 30+ Dias</label>
+        <div class="val danger" id="kInativos">—</div>
+        <div class="sub" id="kInatRev">Histórico: —</div>
+      </div>
+      <div class="kpi"><label>Ciclo Ultrapassado</label>
+        <div class="val accent" id="kCiclo">—</div>
+        <div class="sub">Antes de completar 30 dias</div>
+      </div>
+      <div class="kpi"><label>Queda Freq. / Migração</label>
+        <div class="val" id="kQueda">—</div>
+        <div class="sub" id="kMigra">Migrando de posto: —</div>
+      </div>
+      <div class="kpi"><label>🚫 Excluídas (Anomalia)</label>
+        <div class="val danger" id="kExcluidas">—</div>
+        <div class="sub" id="kRoiSub">Fora de VIP e WhatsApp</div>
+      </div>
     </section>
 
     <section class="panel">
@@ -278,9 +867,12 @@
 
     <section class="panel">
       <div class="tabs">
-        <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp<span class="tab-count" id="cntCamp">0</span></button>
-        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais<span class="tab-count" id="cntCust">0</span></button>
-        <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)<span class="tab-count" id="cntAnom">0</span></button>
+        <button class="tab active" id="tabCampBtn" onclick="switchTab('campaigns')">Fila de Campanhas WhatsApp<span
+            class="tab-count" id="cntCamp">0</span></button>
+        <button class="tab" id="tabCustBtn" onclick="switchTab('customers')">⭐ Clientes Elegíveis & VIPs Reais<span
+            class="tab-count" id="cntCust">0</span></button>
+        <button class="tab" id="tabAnomBtn" onclick="switchTab('anomalies')">🚫 Contas Excluídas (Anomalia)<span
+            class="tab-count" id="cntAnom">0</span></button>
         <button class="tab" id="tabEnrichBtn" onclick="switchTab('enrich')">📞 Enriquecer Cadastro (CSV)</button>
       </div>
 
@@ -316,8 +908,10 @@
             <option value="risco_elevado">Risco Elevado (45–60d)</option>
             <option value="perdido">Perdido (60d+)</option>
           </select>
-          <input type="number" id="cMinRec" placeholder="Receita mín. R$" min="0" step="50" style="width:140px;" oninput="debounceCampaigns()" />
-          <input type="search" id="cSearch" placeholder="🔍 Buscar nome, ID ou texto..." style="min-width:200px;" oninput="debounceCampaigns()" />
+          <input type="number" id="cMinRec" placeholder="Receita mín. R$" min="0" step="50" style="width:140px;"
+            oninput="debounceCampaigns()" />
+          <input type="search" id="cSearch" placeholder="🔍 Buscar nome, ID ou texto..." style="min-width:200px;"
+            oninput="debounceCampaigns()" />
           <select id="cLimit" onchange="loadCampaigns()">
             <option value="50">50 linhas</option>
             <option value="150" selected>150 linhas</option>
@@ -340,7 +934,8 @@
           <table>
             <thead>
               <tr>
-                <th style="width:32px;"><input type="checkbox" id="chkAllCamp" onchange="toggleAllCampaigns(this.checked)" title="Selecionar todas" /></th>
+                <th style="width:32px;"><input type="checkbox" id="chkAllCamp"
+                    onchange="toggleAllCampaigns(this.checked)" title="Selecionar todas" /></th>
                 <th>ID</th>
                 <th>Tipo</th>
                 <th>Cliente</th>
@@ -380,9 +975,12 @@
             <option value="false">✅ Elegíveis marketing</option>
             <option value="true">🚫 Só Opt-out</option>
           </select>
-          <input type="number" id="uMinDays" placeholder="Dias mín." min="0" style="width:98px;" oninput="debounceCustomers()" />
-          <input type="number" id="uMaxDays" placeholder="Dias máx." min="0" style="width:98px;" oninput="debounceCustomers()" />
-          <input type="search" id="uSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:185px;" oninput="debounceCustomers()" />
+          <input type="number" id="uMinDays" placeholder="Dias mín." min="0" style="width:98px;"
+            oninput="debounceCustomers()" />
+          <input type="number" id="uMaxDays" placeholder="Dias máx." min="0" style="width:98px;"
+            oninput="debounceCustomers()" />
+          <input type="search" id="uSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:185px;"
+            oninput="debounceCustomers()" />
           <label class="chk"><input type="checkbox" id="uVip" onchange="loadCustomers()" /> Só VIPs</label>
           <label class="chk"><input type="checkbox" id="uCiclo" onchange="loadCustomers()" /> Ciclo ultrapassado</label>
           <label class="chk"><input type="checkbox" id="uQueda" onchange="loadCustomers()" /> Queda freq. ≥50%</label>
@@ -419,14 +1017,18 @@
 
       <div id="tabAnomalies" style="display:none;">
         <div class="banner" style="background:rgba(239,68,68,0.1); border-color:rgba(239,68,68,0.35); color:#fecaca;">
-          <span>🚫 <strong>Blindagem Ativa:</strong> Estas contas foram separadas logicamente da base comercial por possuírem sinalização de alta prioridade em auditoria — não entram como VIP e não recebem campanhas de WhatsApp.</span>
+          <span>🚫 <strong>Blindagem Ativa:</strong> Estas contas foram separadas logicamente da base comercial por
+            possuírem sinalização de alta prioridade em auditoria — não entram como VIP e não recebem campanhas de
+            WhatsApp.</span>
         </div>
         <div class="filters">
           <select id="aPosto" onchange="loadAnomalies()">
             <option value="">Todos os postos</option>
           </select>
-          <input type="number" id="aMinSpend" placeholder="Gasto mín. R$" min="0" step="100" style="width:135px;" oninput="debounceAnomalies()" />
-          <input type="search" id="aSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:200px;" oninput="debounceAnomalies()" />
+          <input type="number" id="aMinSpend" placeholder="Gasto mín. R$" min="0" step="100" style="width:135px;"
+            oninput="debounceAnomalies()" />
+          <input type="search" id="aSearch" placeholder="🔍 Buscar nome ou ID..." style="min-width:200px;"
+            oninput="debounceAnomalies()" />
           <select id="aLimit" onchange="loadAnomalies()">
             <option value="50">50 linhas</option>
             <option value="200" selected>200 linhas</option>
@@ -454,27 +1056,42 @@
 
       <div id="tabEnrich" style="display:none;">
         <div class="enrich-grid">
-          <div class="enrich-card"><label>Elegíveis com Telefone</label><div class="v" style="color:#4ade80;" id="eComTel">—</div></div>
-          <div class="enrich-card"><label>Elegíveis SEM Telefone</label><div class="v" style="color:#f87171;" id="eSemTel">—</div></div>
-          <div class="enrich-card"><label>Com Data de Nascimento</label><div class="v" style="color:#fbbf24;" id="eComNasc">—</div></div>
+          <div class="enrich-card"><label>Elegíveis com Telefone</label>
+            <div class="v" style="color:#4ade80;" id="eComTel">—</div>
+          </div>
+          <div class="enrich-card"><label>Elegíveis SEM Telefone</label>
+            <div class="v" style="color:#f87171;" id="eSemTel">—</div>
+          </div>
+          <div class="enrich-card"><label>Com Data de Nascimento</label>
+            <div class="v" style="color:#fbbf24;" id="eComNasc">—</div>
+          </div>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
           <p style="font-size:13px; color:var(--muted);">
-            Baixe a lista pronta dos clientes sem telefone, preencha/cruze com WebPosto ou GAS4YOU e arraste o CSV de volta abaixo para destravar campanhas e aniversariantes automaticamente.
+            Sincronize direto da API de Clientes do WebPosto (<code>/INTEGRACAO/V1/CLIENTES</code>) ou baixe a lista dos
+            sem telefone para preencher e subir o CSV abaixo.
           </p>
-          <button class="btn-gold" onclick="downloadMissingPhoneTemplate()">📥 Baixar modelo dos sem telefone (.CSV)</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-primary" id="wpCustSyncBtn" onclick="syncCustomersWebPosto()">🔌 Puxar Clientes da API
+              WebPosto</button>
+            <button class="btn-gold" onclick="downloadMissingPhoneTemplate()">📥 Baixar modelo sem telefone
+              (.CSV)</button>
+          </div>
         </div>
-        <div class="dropzone" id="custDropzone"
-             ondragover="event.preventDefault(); this.classList.add('dragover');"
-             ondragleave="this.classList.remove('dragover');"
-             ondrop="handleCustCsvDrop(event)"
-             onclick="document.getElementById('custCsvInput').click();">
+        <div class="dropzone" id="custDropzone" ondragover="event.preventDefault(); this.classList.add('dragover');"
+          ondragleave="this.classList.remove('dragover');" ondrop="handleCustCsvDrop(event)"
+          onclick="document.getElementById('custCsvInput').click();">
           <h3>📤 Arraste aqui o CSV de cadastro de clientes (ou clique para selecionar)</h3>
-          <p>Aceita colunas <code>id_tx_pessoa</code>, <code>cpf</code> ou <code>nome</code> + <code>telefone</code> / <code>celular</code> / <code>data_nascimento</code> (<code>DD/MM/AAAA</code> ou <code>AAAA-MM-DD</code>).</p>
-          <p style="margin-top:6px;">Nomes homônimos ambíguos são ignorados por segurança; telefones são normalizados para <code>+5581...</code> e o motor comercial re-executa automaticamente.</p>
+          <p>Aceita colunas <code>id_tx_pessoa</code>, <code>cpf</code> ou <code>nome</code> + <code>telefone</code> /
+            <code>celular</code> / <code>data_nascimento</code> (<code>DD/MM/AAAA</code> ou <code>AAAA-MM-DD</code>).
+          </p>
+          <p style="margin-top:6px;">Nomes homônimos ambíguos são ignorados por segurança; telefones são normalizados
+            para <code>+5581...</code> e o motor comercial re-executa automaticamente.</p>
           <div style="margin-top:12px;" onclick="event.stopPropagation();">
-            <button type="button" class="btn-primary" onclick="document.getElementById('custCsvInput').click()">Selecionar arquivo .CSV</button>
-            <input type="file" id="custCsvInput" accept=".csv,text/csv" style="display:none;" onchange="handleCustCsvSelect(event)" />
+            <button type="button" class="btn-primary"
+              onclick="document.getElementById('custCsvInput').click()">Selecionar arquivo .CSV</button>
+            <input type="file" id="custCsvInput" accept=".csv,text/csv" style="display:none;"
+              onchange="handleCustCsvSelect(event)" />
           </div>
           <div id="custUploadOk" class="ok-bar"></div>
         </div>
@@ -493,12 +1110,16 @@
       </div>
       <div class="edit-grid">
         <div>
-          <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:6px;">Texto da mensagem (use *negrito* e _itálico_)</label>
+          <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:6px;">Texto da mensagem (use
+            *negrito* e _itálico_)</label>
           <textarea class="wa-editor" id="emText" oninput="updateLiveWaPreview()"></textarea>
-          <small style="color:var(--muted); display:block; margin-top:6px;">Mantenha sempre a instrução de descadastro ("responda SAIR") para conformidade LGPD.</small>
+          <small style="color:var(--muted); display:block; margin-top:6px;">Mantenha sempre a instrução de descadastro
+            ("responda SAIR") para conformidade LGPD.</small>
         </div>
         <div class="wa-phone-stage">
-          <div style="font-size:11px; color:var(--muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">📱 Pré-visualização no WhatsApp do Cliente</div>
+          <div
+            style="font-size:11px; color:var(--muted); margin-bottom:10px; text-transform:uppercase; letter-spacing:0.05em;">
+            📱 Pré-visualização no WhatsApp do Cliente</div>
           <div class="wa-bubble" style="max-width:100%;" id="emPreview"></div>
           <div style="margin-top:12px; display:flex; gap:8px; justify-content:flex-end;">
             <button onclick="copyEditorMessage()">📋 Copiar texto</button>
@@ -517,7 +1138,8 @@
     <div class="modal" style="max-width:480px;">
       <h3>🚫 Registrar Oposição LGPD (Opt-out)</h3>
       <p id="optOutDesc" style="font-size:13px; color:var(--muted); margin:10px 0 12px; line-height:1.5;"></p>
-      <input type="text" id="optOutReason" placeholder="Motivo / canal (ex.: Respondeu SAIR no WhatsApp)" style="width:100%;" />
+      <input type="text" id="optOutReason" placeholder="Motivo / canal (ex.: Respondeu SAIR no WhatsApp)"
+        style="width:100%;" />
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
         <button onclick="closeOptOutModal()">Cancelar</button>
         <button class="btn-danger" onclick="confirmOptOut()">🚫 Confirmar Opt-out</button>
@@ -528,12 +1150,27 @@
   <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
     <div class="modal" style="max-width:460px;">
       <h3>🔑 Chave de Acesso do Comercial</h3>
-      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Commercial-Key</code> (deixe vazio se sem chave local).</p>
-      <input type="password" id="apiKeyInput" placeholder="Cole sua COMMERCIAL_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <p style="font-size:13px; color:var(--muted); margin:8px 0 14px;">Informe o <code>X-Commercial-Key</code> (deixe
+        vazio se sem chave local).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua COMMERCIAL_API_KEY aqui..."
+        style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
         <button onclick="closeKeyModal()">Cancelar</button>
         <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="custXrayBackdrop" onclick="if(event.target===this) closeCustXray()">
+    <div class="modal" style="max-width:980px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px;">
+        <div>
+          <h3 id="cxTitle">🕵️ Raio-X 360° do Cliente</h3>
+          <small id="cxSub" style="color:var(--muted);"></small>
+        </div>
+        <button onclick="closeCustXray()">✕ Fechar</button>
+      </div>
+      <div id="cxBody" style="margin-top:12px;"></div>
     </div>
   </div>
 
@@ -624,23 +1261,87 @@
       document.getElementById('cPosto').value = p;
       document.getElementById('uPosto').value = p;
       document.getElementById('aPosto').value = p;
-      document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeEditModal();
-        closeOptOutModal();
-        closeKeyModal();
-        return;
-      }
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (e.key === '/') {
-        e.preventDefault();
-        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
-        document.getElementById(map[activeTab] || 'cSearch')?.focus();
-      }
-    });
+      function closeCustXray() { document.getElementById('custXrayBackdrop').classList.remove('open'); }
 
-    loadAll();
+      async function openCustXray(idPessoa) {
+        const ref = document.getElementById('gRefDate').value;
+        const qs = ref ? '?reference_date=' + encodeURIComponent(ref) : '';
+        const d = await apiFetch('/commercial/xray/customer/' + encodeURIComponent(idPessoa) + qs);
+        document.getElementById('cxTitle').textContent = `👤 Raio-X 360° — ${d.primeiro_nome} ${d.is_vip ? '⭐ VIP' : ''}`;
+        document.getElementById('cxSub').textContent = `ID ${d.id_tx_pessoa} • ${d.telefone_mascarado || 'Sem telefone'} • Posto Principal: ${d.posto_principal} • ${d.primeiro_abastecimento} a ${d.ultimo_abastecimento}`;
+        const months = d.evolucao_mensal || [];
+        const maxM = Math.max(1, ...months.map(m => m.total_rs));
+        const mHtml = months.length
+          ? `<div class="month-bars">` + months.map(m => `
+            <div class="m-col" title="${m.mes}: ${fmtBRL(m.total_rs)}">
+              <span class="m-val">${fmtBRL(m.total_rs).replace(',00', '')}</span>
+              <div class="m-bar" style="height:${Math.max(8, Math.round((m.total_rs / maxM) * 100))}%"></div>
+              <span class="m-lbl">${m.mes.slice(2)}</span>
+            </div>`).join('') + `</div>`
+          : '<div style="font-size:12px; color:var(--muted);">Sem histórico mensal.</div>';
+
+        document.getElementById('cxBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Segmento</label><div class="v">${SEG_LABELS[d.segmento] || d.segmento}</div></div>
+          <div class="xray-kpi"><label>Dias s/ Abastecer</label><div class="v">${d.dias_sem_abastecer}d</div></div>
+          <div class="xray-kpi"><label>Ciclo Habitual</label><div class="v">${d.ciclo_habitual_dias ? d.ciclo_habitual_dias + 'd' : '—'}</div></div>
+          <div class="xray-kpi"><label>Receita/Mês Est.</label><div class="v accent">${fmtBRL(d.receita_mensal_estimada)}</div></div>
+          <div class="xray-kpi"><label>Ticket Médio</label><div class="v">${fmtBRL(d.ticket_medio)}</div></div>
+          <div class="xray-kpi"><label>Total Gasto (${d.total_visitas}x)</label><div class="v">${fmtBRL(d.total_gasto)}</div></div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:10px;">
+          <span><strong>Produtos favoritos:</strong> ${(d.produtos_preferidos || []).map(p => `${p.produto} (${p.qtd}x)`).join(' • ') || '—'}</span>
+          <span><strong>Postos:</strong> ${(d.postos_visitados || []).map(p => `${p.posto_nome} (${p.qtd}x)`).join(' • ') || '—'}</span>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:12px 0 6px;">Evolução Mensal de Compras (R$)</h4>
+        ${mHtml}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Últimos Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:220px; overflow-y:auto;"><table>
+          <thead><tr><th>Data</th><th>Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total (R$)</th></tr></thead>
+          <tbody>${(d.ultimos_abastecimentos || []).map(o => `<tr>
+            <td>${o.data}</td><td><code>${o.hora}</code></td><td>${o.posto_nome}</td>
+            <td>${o.produto}</td><td>${o.litros} L</td><td><strong>${fmtBRL(o.total)}</strong></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+        document.getElementById('custXrayBackdrop').classList.add('open');
+      }
+
+      async function syncCustomersWebPosto() {
+        const btn = document.getElementById('wpCustSyncBtn');
+        const okBar = document.getElementById('custUploadOk');
+        btn.disabled = true;
+        okBar.style.display = 'block';
+        okBar.textContent = '⏳ Consultando /INTEGRACAO/V1/CLIENTES na API do WebPosto...';
+        try {
+          const res = await apiFetch('/commercial/customers/sync-webposto', { method: 'POST' });
+          okBar.textContent = `✅ WebPosto sincronizado! Clientes lidos: ${fmtNum(res.clientes_webposto_lidos)} | Matches CPF: ${fmtNum(res.matches_por_cpf)} | Telefones novos: ${fmtNum(res.telefones_atualizados)} | Novas campanhas: ${fmtNum(res.commercial_rerun?.campanhas_enfileiradas || 0)}.`;
+          showToast('✅ Cadastro de clientes sincronizado via WebPosto API!');
+          await loadAll();
+        } catch (e) {
+          okBar.style.display = 'none';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeCustXray();
+          closeEditModal();
+          closeOptOutModal();
+          closeKeyModal();
+          return;
+        }
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === '/') {
+          e.preventDefault();
+          const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+          document.getElementById(map[activeTab] || 'cSearch')?.focus();
+        }
+      });
+
+      loadAll();
     }
 
     function resetGlobalFilters() {
@@ -666,23 +1367,87 @@
       document.getElementById('aPosto').value = '';
       document.getElementById('aMinSpend').value = '';
       document.getElementById('aSearch').value = '';
-      document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeEditModal();
-        closeOptOutModal();
-        closeKeyModal();
-        return;
-      }
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (e.key === '/') {
-        e.preventDefault();
-        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
-        document.getElementById(map[activeTab] || 'cSearch')?.focus();
-      }
-    });
+      function closeCustXray() { document.getElementById('custXrayBackdrop').classList.remove('open'); }
 
-    loadAll();
+      async function openCustXray(idPessoa) {
+        const ref = document.getElementById('gRefDate').value;
+        const qs = ref ? '?reference_date=' + encodeURIComponent(ref) : '';
+        const d = await apiFetch('/commercial/xray/customer/' + encodeURIComponent(idPessoa) + qs);
+        document.getElementById('cxTitle').textContent = `👤 Raio-X 360° — ${d.primeiro_nome} ${d.is_vip ? '⭐ VIP' : ''}`;
+        document.getElementById('cxSub').textContent = `ID ${d.id_tx_pessoa} • ${d.telefone_mascarado || 'Sem telefone'} • Posto Principal: ${d.posto_principal} • ${d.primeiro_abastecimento} a ${d.ultimo_abastecimento}`;
+        const months = d.evolucao_mensal || [];
+        const maxM = Math.max(1, ...months.map(m => m.total_rs));
+        const mHtml = months.length
+          ? `<div class="month-bars">` + months.map(m => `
+            <div class="m-col" title="${m.mes}: ${fmtBRL(m.total_rs)}">
+              <span class="m-val">${fmtBRL(m.total_rs).replace(',00', '')}</span>
+              <div class="m-bar" style="height:${Math.max(8, Math.round((m.total_rs / maxM) * 100))}%"></div>
+              <span class="m-lbl">${m.mes.slice(2)}</span>
+            </div>`).join('') + `</div>`
+          : '<div style="font-size:12px; color:var(--muted);">Sem histórico mensal.</div>';
+
+        document.getElementById('cxBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Segmento</label><div class="v">${SEG_LABELS[d.segmento] || d.segmento}</div></div>
+          <div class="xray-kpi"><label>Dias s/ Abastecer</label><div class="v">${d.dias_sem_abastecer}d</div></div>
+          <div class="xray-kpi"><label>Ciclo Habitual</label><div class="v">${d.ciclo_habitual_dias ? d.ciclo_habitual_dias + 'd' : '—'}</div></div>
+          <div class="xray-kpi"><label>Receita/Mês Est.</label><div class="v accent">${fmtBRL(d.receita_mensal_estimada)}</div></div>
+          <div class="xray-kpi"><label>Ticket Médio</label><div class="v">${fmtBRL(d.ticket_medio)}</div></div>
+          <div class="xray-kpi"><label>Total Gasto (${d.total_visitas}x)</label><div class="v">${fmtBRL(d.total_gasto)}</div></div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:10px;">
+          <span><strong>Produtos favoritos:</strong> ${(d.produtos_preferidos || []).map(p => `${p.produto} (${p.qtd}x)`).join(' • ') || '—'}</span>
+          <span><strong>Postos:</strong> ${(d.postos_visitados || []).map(p => `${p.posto_nome} (${p.qtd}x)`).join(' • ') || '—'}</span>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:12px 0 6px;">Evolução Mensal de Compras (R$)</h4>
+        ${mHtml}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Últimos Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:220px; overflow-y:auto;"><table>
+          <thead><tr><th>Data</th><th>Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total (R$)</th></tr></thead>
+          <tbody>${(d.ultimos_abastecimentos || []).map(o => `<tr>
+            <td>${o.data}</td><td><code>${o.hora}</code></td><td>${o.posto_nome}</td>
+            <td>${o.produto}</td><td>${o.litros} L</td><td><strong>${fmtBRL(o.total)}</strong></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+        document.getElementById('custXrayBackdrop').classList.add('open');
+      }
+
+      async function syncCustomersWebPosto() {
+        const btn = document.getElementById('wpCustSyncBtn');
+        const okBar = document.getElementById('custUploadOk');
+        btn.disabled = true;
+        okBar.style.display = 'block';
+        okBar.textContent = '⏳ Consultando /INTEGRACAO/V1/CLIENTES na API do WebPosto...';
+        try {
+          const res = await apiFetch('/commercial/customers/sync-webposto', { method: 'POST' });
+          okBar.textContent = `✅ WebPosto sincronizado! Clientes lidos: ${fmtNum(res.clientes_webposto_lidos)} | Matches CPF: ${fmtNum(res.matches_por_cpf)} | Telefones novos: ${fmtNum(res.telefones_atualizados)} | Novas campanhas: ${fmtNum(res.commercial_rerun?.campanhas_enfileiradas || 0)}.`;
+          showToast('✅ Cadastro de clientes sincronizado via WebPosto API!');
+          await loadAll();
+        } catch (e) {
+          okBar.style.display = 'none';
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeCustXray();
+          closeEditModal();
+          closeOptOutModal();
+          closeKeyModal();
+          return;
+        }
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === '/') {
+          e.preventDefault();
+          const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+          document.getElementById(map[activeTab] || 'cSearch')?.focus();
+        }
+      });
+
+      loadAll();
     }
 
     function resetCampaignFilters() {
@@ -726,23 +1491,87 @@
       const val = prompt('Informe o X-Commercial-Key (deixe vazio se sem chave local):', sessionStorage.getItem(KEY_STORAGE) || '');
       if (val !== null) {
         sessionStorage.setItem(KEY_STORAGE, val.trim());
-        document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        closeEditModal();
-        closeOptOutModal();
-        closeKeyModal();
-        return;
-      }
-      const tag = (e.target?.tagName || '').toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-      if (e.key === '/') {
-        e.preventDefault();
-        const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
-        document.getElementById(map[activeTab] || 'cSearch')?.focus();
-      }
-    });
+        function closeCustXray() { document.getElementById('custXrayBackdrop').classList.remove('open'); }
 
-    loadAll();
+        async function openCustXray(idPessoa) {
+          const ref = document.getElementById('gRefDate').value;
+          const qs = ref ? '?reference_date=' + encodeURIComponent(ref) : '';
+          const d = await apiFetch('/commercial/xray/customer/' + encodeURIComponent(idPessoa) + qs);
+          document.getElementById('cxTitle').textContent = `👤 Raio-X 360° — ${d.primeiro_nome} ${d.is_vip ? '⭐ VIP' : ''}`;
+          document.getElementById('cxSub').textContent = `ID ${d.id_tx_pessoa} • ${d.telefone_mascarado || 'Sem telefone'} • Posto Principal: ${d.posto_principal} • ${d.primeiro_abastecimento} a ${d.ultimo_abastecimento}`;
+          const months = d.evolucao_mensal || [];
+          const maxM = Math.max(1, ...months.map(m => m.total_rs));
+          const mHtml = months.length
+            ? `<div class="month-bars">` + months.map(m => `
+            <div class="m-col" title="${m.mes}: ${fmtBRL(m.total_rs)}">
+              <span class="m-val">${fmtBRL(m.total_rs).replace(',00', '')}</span>
+              <div class="m-bar" style="height:${Math.max(8, Math.round((m.total_rs / maxM) * 100))}%"></div>
+              <span class="m-lbl">${m.mes.slice(2)}</span>
+            </div>`).join('') + `</div>`
+            : '<div style="font-size:12px; color:var(--muted);">Sem histórico mensal.</div>';
+
+          document.getElementById('cxBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Segmento</label><div class="v">${SEG_LABELS[d.segmento] || d.segmento}</div></div>
+          <div class="xray-kpi"><label>Dias s/ Abastecer</label><div class="v">${d.dias_sem_abastecer}d</div></div>
+          <div class="xray-kpi"><label>Ciclo Habitual</label><div class="v">${d.ciclo_habitual_dias ? d.ciclo_habitual_dias + 'd' : '—'}</div></div>
+          <div class="xray-kpi"><label>Receita/Mês Est.</label><div class="v accent">${fmtBRL(d.receita_mensal_estimada)}</div></div>
+          <div class="xray-kpi"><label>Ticket Médio</label><div class="v">${fmtBRL(d.ticket_medio)}</div></div>
+          <div class="xray-kpi"><label>Total Gasto (${d.total_visitas}x)</label><div class="v">${fmtBRL(d.total_gasto)}</div></div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:10px;">
+          <span><strong>Produtos favoritos:</strong> ${(d.produtos_preferidos || []).map(p => `${p.produto} (${p.qtd}x)`).join(' • ') || '—'}</span>
+          <span><strong>Postos:</strong> ${(d.postos_visitados || []).map(p => `${p.posto_nome} (${p.qtd}x)`).join(' • ') || '—'}</span>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:12px 0 6px;">Evolução Mensal de Compras (R$)</h4>
+        ${mHtml}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Últimos Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:220px; overflow-y:auto;"><table>
+          <thead><tr><th>Data</th><th>Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total (R$)</th></tr></thead>
+          <tbody>${(d.ultimos_abastecimentos || []).map(o => `<tr>
+            <td>${o.data}</td><td><code>${o.hora}</code></td><td>${o.posto_nome}</td>
+            <td>${o.produto}</td><td>${o.litros} L</td><td><strong>${fmtBRL(o.total)}</strong></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+          document.getElementById('custXrayBackdrop').classList.add('open');
+        }
+
+        async function syncCustomersWebPosto() {
+          const btn = document.getElementById('wpCustSyncBtn');
+          const okBar = document.getElementById('custUploadOk');
+          btn.disabled = true;
+          okBar.style.display = 'block';
+          okBar.textContent = '⏳ Consultando /INTEGRACAO/V1/CLIENTES na API do WebPosto...';
+          try {
+            const res = await apiFetch('/commercial/customers/sync-webposto', { method: 'POST' });
+            okBar.textContent = `✅ WebPosto sincronizado! Clientes lidos: ${fmtNum(res.clientes_webposto_lidos)} | Matches CPF: ${fmtNum(res.matches_por_cpf)} | Telefones novos: ${fmtNum(res.telefones_atualizados)} | Novas campanhas: ${fmtNum(res.commercial_rerun?.campanhas_enfileiradas || 0)}.`;
+            showToast('✅ Cadastro de clientes sincronizado via WebPosto API!');
+            await loadAll();
+          } catch (e) {
+            okBar.style.display = 'none';
+          } finally {
+            btn.disabled = false;
+          }
+        }
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            closeCustXray();
+            closeEditModal();
+            closeOptOutModal();
+            closeKeyModal();
+            return;
+          }
+          const tag = (e.target?.tagName || '').toLowerCase();
+          if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+          if (e.key === '/') {
+            e.preventDefault();
+            const map = { campaigns: 'cSearch', customers: 'uSearch', anomalies: 'aSearch' };
+            document.getElementById(map[activeTab] || 'cSearch')?.focus();
+          }
+        });
+
+        loadAll();
       }
     }
 
@@ -884,7 +1713,7 @@
           <td><input type="checkbox" class="camp-chk" data-id="${c.id}" onchange="toggleOneCampaign(${c.id}, this.checked)" /></td>
           <td>#${c.id}</td>
           <td><span class="badge ${c.campaign_type === 'VIP_EM_RISCO' ? 'b-vip' : 'b-ok'}">${CAMP_LABELS[c.campaign_type] || c.campaign_type}</span></td>
-          <td><strong>${c.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${c.id_tx_pessoa} • ${c.telefone_mascarado || 'sem tel'}</small></td>
+          <td><button class="link-btn" onclick="openCustXray('${c.id_tx_pessoa}')" title="Abrir Raio-X 360° do cliente">${c.primeiro_nome}</button><br><small style="color:var(--muted);">ID ${c.id_tx_pessoa} • ${c.telefone_mascarado || 'sem tel'}</small></td>
           <td>${c.posto_principal_nome || '—'}</td>
           <td>${c.dias_sem_abastecer}d${c.ciclo_habitual_dias ? `<br><small style="color:var(--muted);">ciclo ${c.ciclo_habitual_dias}d</small>` : ''}</td>
           <td><strong>${fmtBRL(c.receita_mensal_estimada)}</strong></td>
@@ -1024,7 +1853,7 @@
       }
       tbody.innerHTML = items.map(u => `
         <tr>
-          <td><strong>${u.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
+          <td><button class="link-btn" onclick="openCustXray('${u.id_tx_pessoa}')" title="Abrir Raio-X 360° do cliente">${u.primeiro_nome}</button><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
           <td>${u.telefone_mascarado || '<span style="color:#f87171;">Sem tel</span>'}</td>
           <td><span class="badge ${u.segmento === 'ativo' ? 'b-ok' : u.segmento === 'atencao' ? 'b-warn' : 'b-risk'}">${SEG_LABELS[u.segmento] || u.segmento}</span></td>
           <td>${u.is_vip ? '<span class="badge b-vip">⭐ VIP</span>' : '—'}</td>
@@ -1090,7 +1919,7 @@
     async function exportCurrentCsv() {
       let url = '';
       let fname = '';
-      const dtTag = new Date().toISOString().slice(0,10);
+      const dtTag = new Date().toISOString().slice(0, 10);
       if (activeTab === 'campaigns') {
         url = '/commercial/campaigns/export.csv?' + buildCampaignParams(2000).toString();
         fname = `comercial_campanhas_${dtTag}.csv`;
@@ -1125,7 +1954,7 @@
       }
       tbody.innerHTML = items.map(u => `
         <tr>
-          <td><strong>${u.primeiro_nome}</strong><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
+          <td><button class="link-btn" onclick="openCustXray('${u.id_tx_pessoa}')" title="Abrir Raio-X 360° do cliente">${u.primeiro_nome}</button><br><small style="color:var(--muted);">ID ${u.id_tx_pessoa}</small></td>
           <td>${u.telefone_mascarado || '—'}</td>
           <td><span class="badge b-risk">Excluída de VIP / Campanha</span></td>
           <td>${u.dias_sem_abastecer}d</td>
@@ -1148,7 +1977,7 @@
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = objUrl;
-      a.download = `clientes_sem_telefone_modelo_${new Date().toISOString().slice(0,10)}.csv`;
+      a.download = `clientes_sem_telefone_modelo_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(objUrl);
     }
@@ -1196,8 +2025,72 @@
       await Promise.all([loadCampaigns(), loadCustomers(), loadAnomalies()]);
     }
 
+    function closeCustXray() { document.getElementById('custXrayBackdrop').classList.remove('open'); }
+
+    async function openCustXray(idPessoa) {
+      const ref = document.getElementById('gRefDate').value;
+      const qs = ref ? '?reference_date=' + encodeURIComponent(ref) : '';
+      const d = await apiFetch('/commercial/xray/customer/' + encodeURIComponent(idPessoa) + qs);
+      document.getElementById('cxTitle').textContent = `👤 Raio-X 360° — ${d.primeiro_nome} ${d.is_vip ? '⭐ VIP' : ''}`;
+      document.getElementById('cxSub').textContent = `ID ${d.id_tx_pessoa} • ${d.telefone_mascarado || 'Sem telefone'} • Posto Principal: ${d.posto_principal} • ${d.primeiro_abastecimento} a ${d.ultimo_abastecimento}`;
+      const months = d.evolucao_mensal || [];
+      const maxM = Math.max(1, ...months.map(m => m.total_rs));
+      const mHtml = months.length
+        ? `<div class="month-bars">` + months.map(m => `
+            <div class="m-col" title="${m.mes}: ${fmtBRL(m.total_rs)}">
+              <span class="m-val">${fmtBRL(m.total_rs).replace(',00', '')}</span>
+              <div class="m-bar" style="height:${Math.max(8, Math.round((m.total_rs / maxM) * 100))}%"></div>
+              <span class="m-lbl">${m.mes.slice(2)}</span>
+            </div>`).join('') + `</div>`
+        : '<div style="font-size:12px; color:var(--muted);">Sem histórico mensal.</div>';
+
+      document.getElementById('cxBody').innerHTML = `
+        <div class="xray-kpis">
+          <div class="xray-kpi"><label>Segmento</label><div class="v">${SEG_LABELS[d.segmento] || d.segmento}</div></div>
+          <div class="xray-kpi"><label>Dias s/ Abastecer</label><div class="v">${d.dias_sem_abastecer}d</div></div>
+          <div class="xray-kpi"><label>Ciclo Habitual</label><div class="v">${d.ciclo_habitual_dias ? d.ciclo_habitual_dias + 'd' : '—'}</div></div>
+          <div class="xray-kpi"><label>Receita/Mês Est.</label><div class="v accent">${fmtBRL(d.receita_mensal_estimada)}</div></div>
+          <div class="xray-kpi"><label>Ticket Médio</label><div class="v">${fmtBRL(d.ticket_medio)}</div></div>
+          <div class="xray-kpi"><label>Total Gasto (${d.total_visitas}x)</label><div class="v">${fmtBRL(d.total_gasto)}</div></div>
+        </div>
+        <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:10px;">
+          <span><strong>Produtos favoritos:</strong> ${(d.produtos_preferidos || []).map(p => `${p.produto} (${p.qtd}x)`).join(' • ') || '—'}</span>
+          <span><strong>Postos:</strong> ${(d.postos_visitados || []).map(p => `${p.posto_nome} (${p.qtd}x)`).join(' • ') || '—'}</span>
+        </div>
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:12px 0 6px;">Evolução Mensal de Compras (R$)</h4>
+        ${mHtml}
+        <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 6px;">Últimos Abastecimentos</h4>
+        <div class="table-wrap" style="max-height:220px; overflow-y:auto;"><table>
+          <thead><tr><th>Data</th><th>Hora</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Total (R$)</th></tr></thead>
+          <tbody>${(d.ultimos_abastecimentos || []).map(o => `<tr>
+            <td>${o.data}</td><td><code>${o.hora}</code></td><td>${o.posto_nome}</td>
+            <td>${o.produto}</td><td>${o.litros} L</td><td><strong>${fmtBRL(o.total)}</strong></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+      document.getElementById('custXrayBackdrop').classList.add('open');
+    }
+
+    async function syncCustomersWebPosto() {
+      const btn = document.getElementById('wpCustSyncBtn');
+      const okBar = document.getElementById('custUploadOk');
+      btn.disabled = true;
+      okBar.style.display = 'block';
+      okBar.textContent = '⏳ Consultando /INTEGRACAO/V1/CLIENTES na API do WebPosto...';
+      try {
+        const res = await apiFetch('/commercial/customers/sync-webposto', { method: 'POST' });
+        okBar.textContent = `✅ WebPosto sincronizado! Clientes lidos: ${fmtNum(res.clientes_webposto_lidos)} | Matches CPF: ${fmtNum(res.matches_por_cpf)} | Telefones novos: ${fmtNum(res.telefones_atualizados)} | Novas campanhas: ${fmtNum(res.commercial_rerun?.campanhas_enfileiradas || 0)}.`;
+        showToast('✅ Cadastro de clientes sincronizado via WebPosto API!');
+        await loadAll();
+      } catch (e) {
+        okBar.style.display = 'none';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeCustXray();
         closeEditModal();
         closeOptOutModal();
         closeKeyModal();
@@ -1215,4 +2108,5 @@
     loadAll();
   </script>
 </body>
+
 </html>

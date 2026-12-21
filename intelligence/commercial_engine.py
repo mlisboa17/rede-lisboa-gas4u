@@ -785,3 +785,99 @@ class CommercialEngine:
             item["metadata"] = json.loads(item.pop("metadata_json"))
             result.append(item)
         return result
+
+    def get_customer_xray(
+        self,
+        id_tx_pessoa: str,
+        *,
+        reference_date: Optional[date] = None,
+    ) -> Optional[dict[str, Any]]:
+        """
+        Retorna ficha Raio-X 360 comercial de um cliente (SEM vazar detalhes de auditoria ou frentistas).
+        """
+        cid = str(id_tx_pessoa).strip()
+        ref_date, profiles = self.build_customer_profiles(reference_date=reference_date)
+        prof = next((p for p in profiles if p.id_tx_pessoa == cid), None)
+        if prof is None:
+            return None
+
+        with self.store.connect() as conn:
+            ops = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT id_operacao, id_posto, posto_nome, data_hora, data_dia,
+                           produto, litros, total
+                    FROM operations
+                    WHERE id_tx_pessoa = ? AND operacao_tipo = 'CONSUMO' AND data_dia <= ?
+                    ORDER BY data_hora DESC, id_operacao DESC
+                    """,
+                    (cid, ref_date.isoformat()),
+                ).fetchall()
+            ]
+            camps = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT id, campaign_type, status, created_at, sent_at, converted_at,
+                           recovered_revenue, message_text
+                    FROM commercial_campaigns
+                    WHERE id_tx_pessoa = ?
+                    ORDER BY id DESC
+                    LIMIT 15
+                    """,
+                    (cid,),
+                ).fetchall()
+            ]
+
+        prod_cnt = Counter(str(o.get("produto") or "Combustível") for o in ops)
+        posto_cnt = Counter((int(o["id_posto"]), _clean_station_name(o["posto_nome"] or str(o["id_posto"]))) for o in ops)
+        gasto_mes: dict[str, float] = defaultdict(float)
+        for o in ops:
+            gasto_mes[str(o["data_dia"])[:7]] += float(o["total"] or 0.0)
+        evolucao_mensal = [{"mes": m, "total_rs": round(gasto_mes[m], 2)} for m in sorted(gasto_mes.keys())[-12:]]
+
+        return {
+            "id_tx_pessoa": prof.id_tx_pessoa,
+            "primeiro_nome": prof.primeiro_nome,
+            "telefone_mascarado": mask_phone(prof.telefone),
+            "tem_telefone": bool(prof.telefone),
+            "opt_out_lgpd": prof.opt_out,
+            "bloqueado_anomalia": prof.bloqueado_anomalia,
+            "is_vip": prof.is_vip,
+            "segmento": prof.segmento,
+            "acao_recomendada": prof.acao_recomendada,
+            "dias_sem_abastecer": prof.dias_sem_abastecer,
+            "ciclo_habitual_dias": prof.ciclo_habitual_dias,
+            "ciclo_ultrapassado": prof.ciclo_ultrapassado,
+            "queda_frequencia": prof.queda_frequencia,
+            "queda_pct": prof.queda_pct,
+            "total_visitas": prof.total_visitas,
+            "dias_distintos": prof.dias_distintos,
+            "semanas_distintas": prof.semanas_distintas,
+            "ticket_medio": prof.ticket_medio,
+            "receita_mensal_estimada": prof.receita_mensal_estimada,
+            "total_gasto": prof.total_gasto,
+            "total_litros": prof.total_litros,
+            "primeiro_abastecimento": prof.primeiro_abastecimento.isoformat(),
+            "ultimo_abastecimento": prof.ultimo_abastecimento.isoformat(),
+            "posto_principal": _clean_station_name(prof.posto_principal_nome),
+            "migrou_de_posto": prof.migrou_de_posto,
+            "posto_anterior": _clean_station_name(prof.posto_anterior_nome) if prof.posto_anterior_nome else None,
+            "produtos_preferidos": [{"produto": p, "qtd": q} for p, q in prod_cnt.most_common(5)],
+            "postos_visitados": [{"id_posto": pid, "posto_nome": nm, "qtd": q} for (pid, nm), q in posto_cnt.most_common()],
+            "evolucao_mensal": evolucao_mensal,
+            "campanhas": camps,
+            "ultimos_abastecimentos": [
+                {
+                    "id_operacao": o["id_operacao"],
+                    "data": str(o["data_hora"] or "")[:10],
+                    "hora": str(o["data_hora"] or "")[11:19],
+                    "posto_nome": _clean_station_name(o["posto_nome"] or str(o["id_posto"])),
+                    "produto": o["produto"],
+                    "litros": round(float(o["litros"] or 0), 2),
+                    "total": round(float(o["total"] or 0), 2),
+                }
+                for o in ops[:25]
+            ],
+        }

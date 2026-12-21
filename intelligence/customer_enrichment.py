@@ -218,6 +218,44 @@ def enrich_customers_from_csv_text(
     return enrich_customers_from_records(store, records, default_ddd=default_ddd)
 
 
+async def sync_customers_from_webposto_api(
+    store: IntelligenceStore,
+    *,
+    default_ddd: str = "81",
+    rerun_commercial: bool = True,
+    reference_date: Optional[date] = None,
+) -> dict[str, Any]:
+    """Puxa cadastro de clientes de `/INTEGRACAO/V1/CLIENTES` do WebPosto e enriquece telefones/CPFs."""
+    from intelligence.webposto_api_client import WebPostoApiClient, WebPostoApiConfig
+
+    cfg = WebPostoApiConfig.from_env()
+    async with WebPostoApiClient(cfg) as client:
+        raw_clients = await client.fetch_clientes()
+
+    normalized: list[dict[str, Any]] = []
+    for c in raw_clients:
+        tel = c.get("celular") or c.get("telefone") or c.get("outroTelefone")
+        cpf = c.get("cnpjCpf") or c.get("cpf")
+        nome = c.get("razao") or c.get("fantasia") or c.get("nome")
+        nasc = c.get("dataNascimento") or c.get("nascimento")
+        if not (tel or cpf or nasc):
+            continue
+        normalized.append(
+            {
+                "nome": nome,
+                "cpf": cpf,
+                "telefone": tel,
+                "data_nascimento": nasc,
+            }
+        )
+
+    res = enrich_customers_from_records(store, normalized, default_ddd=default_ddd)
+    res["clientes_webposto_lidos"] = len(raw_clients)
+    if rerun_commercial:
+        res["commercial_rerun"] = CommercialEngine(store).run(reference_date=reference_date)
+    return res
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Enriquece telefones/CPFs/aniversarios dos clientes a partir de CSV.")
     parser.add_argument("--csv", type=Path, required=True, help="Caminho do arquivo CSV de clientes.")

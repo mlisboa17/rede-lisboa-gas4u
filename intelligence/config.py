@@ -29,14 +29,19 @@ class AuditThresholds:
     # Viagem impossivel: mesmo cliente em 2 postos distintos em poucos minutos
     impossible_travel_minutes: int = 20
 
-    # Auditoria 2: concentracao anormal de clientes por frentista
+    # Auditoria 2: concentracao anormal de clientes por frentista (mais rigida: >=15%)
     attendant_min_ops: int = 30
-    attendant_top3_share_attention: float = 0.20
-    attendant_top3_share_high: float = 0.35
+    attendant_top3_share_attention: float = 0.15
+    attendant_top3_share_high: float = 0.30
 
-    # Auditoria 3: exclusividade suspeita (cliente atendido quase so por 1 frentista)
+    # Auditoria 3: exclusividade e conluio (cliente atendido pelos mesmos 1-2 frentistas)
     exclusivity_min_visits: int = 6
     exclusivity_min_ratio: float = 0.90
+    collusion_min_visits_top1: int = 4
+    collusion_top1_ratio: float = 0.50
+    collusion_min_visits_top2: int = 6
+    collusion_top2_ratio: float = 0.75
+    collusion_min_station_attendants: int = 3
 
     # Volume atipico vs historico do cliente e teto de tanque (litros)
     volume_min_history: int = 4
@@ -44,8 +49,13 @@ class AuditThresholds:
     max_liters_light_fuel: float = 95.0  # Gasolina / Etanol (carros de passeio)
     max_liters_diesel: float = 350.0  # Diesel (utilitarios/caminhoes leves)
 
-    # Desconto fora do padrao (%)
-    max_normal_discount_pct: float = 8.0
+    # Desconto fora do padrao (% e valor individual em R$) — media real da rede ~2.3%
+    max_normal_discount_pct: float = 4.5
+    max_single_discount_rs: float = 30.0
+
+    # Acumulo mensal de desconto por conta nao-frota (R$/mes)
+    monthly_discount_attention_rs: float = 80.0
+    monthly_discount_high_rs: float = 150.0
 
     # Horario atipico (madrugada)
     odd_hour_start: int = 0
@@ -57,14 +67,21 @@ class AuditThresholds:
     manual_ops_day_attention: int = 5
 
     # Regra dedicada: rajada de fechamento de turno em conta nova (< 3 min, combustiveis distintos)
+    # Janela noturna expandida para 20:00-23:59 (pico forense de 119 rajadas as 20h!)
     shift_burst_max_minutes: float = 3.0
     shift_burst_new_account_max_days: int = 15
     shift_burst_min_distinct_fuels: int = 2
     shift_burst_windows: tuple[tuple[str, str, str], ...] = (
         ("05:00", "06:30", "Fechamento Madrugada (05:00-06:30)"),
         ("17:00", "18:30", "Fechamento Tarde (17:00-18:30)"),
-        ("21:00", "23:59", "Fechamento Noite (21:00-23:59)"),
+        ("20:00", "23:59", "Fechamento Noite (20:00-23:59)"),
     )
+
+    # Rajada de combustiveis incompativeis (sem GNV) em contas antigas (>15d), qualquer horario
+    old_account_burst_max_minutes: float = 5.0
+
+    # Lastro WebPosto: minimo de ops com frentista no mesmo posto/dia para exigir match
+    webposto_synced_day_min_ops: int = 3
 
 
 @dataclass(frozen=True)

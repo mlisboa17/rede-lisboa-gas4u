@@ -63,52 +63,177 @@
       justify-content: center;
       font-size: 20px;
     }
-    .brand h1 { font-size: 18px; font-weight: 700; }
-    .brand small { color: var(--muted); font-size: 12px; display: block; }
-    .nav-pills { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+      display: block;
+    }
+
+    .nav-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     .nav-pill {
-      padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      text-decoration: none; color: var(--muted); border: 1px solid transparent; transition: all 0.15s;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--muted);
+      border: 1px solid transparent;
+      transition: all 0.15s;
     }
-    .nav-pill:hover { color: var(--text); background: var(--surface-2); border-color: var(--border); }
-    .nav-pill.active { color: #bae6fd; background: rgba(56, 189, 248, 0.18); border-color: rgba(56, 189, 248, 0.45); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .nav-pill:hover {
+      color: var(--text);
+      background: var(--surface-2);
+      border-color: var(--border);
+    }
+
+    .nav-pill.active {
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.18);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
     .toast-stack {
-      position: fixed; right: 20px; bottom: 20px; z-index: 90;
-      display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
     }
+
     .toast {
-      background: #102036; border: 1px solid rgba(56, 189, 248, 0.6); color: #e0f2fe;
-      padding: 11px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45); animation: toastIn 0.2s ease-out;
+      background: #102036;
+      border: 1px solid rgba(56, 189, 248, 0.6);
+      color: #e0f2fe;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      animation: toastIn 0.2s ease-out;
     }
-    @keyframes toastIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    .wa-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-    .wa-tab { padding: 5px 10px; font-size: 12px; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--muted); }
-    .wa-tab.active { background: rgba(34, 197, 94, 0.18); border-color: rgba(34, 197, 94, 0.5); color: #bbf7d0; }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .wa-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .wa-tab {
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .wa-tab.active {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #bbf7d0;
+    }
+
     .wa-bubble-dir {
-      background: #005c4b; border: 1px solid #0b7a64; border-radius: 12px 12px 12px 3px;
-      padding: 14px 16px; font-size: 13px; color: #e9edef; white-space: pre-line; line-height: 1.55;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+      background: #005c4b;
+      border: 1px solid #0b7a64;
+      border-radius: 12px 12px 12px 3px;
+      padding: 14px 16px;
+      font-size: 13px;
+      color: #e9edef;
+      white-space: pre-line;
+      line-height: 1.55;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
     }
+
     .link-btn {
-      background: none; border: none; color: #7dd3fc; padding: 0; font: inherit;
-      font-weight: 700; cursor: pointer; text-align: left; text-decoration: underline dotted;
+      background: none;
+      border: none;
+      color: #7dd3fc;
+      padding: 0;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: left;
+      text-decoration: underline dotted;
     }
-    .link-btn:hover { background: none; color: #bae6fd; }
+
+    .link-btn:hover {
+      background: none;
+      color: #bae6fd;
+    }
+
     .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
-      display: none; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
     }
-    .modal-backdrop.open { display: flex; }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
     .modal {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      max-width: 460px; width: 100%; padding: 22px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 460px;
+      width: 100%;
+      padding: 22px;
     }
-    button, .btn, input[type="date"], select, input[type="search"] {
-      background: var(--surface-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 8px;
-      padding: 7px 11px; font-size: 13px; font-weight: 600; text-decoration: none;
+
+    button,
+    .btn,
+    input[type="date"],
+    select,
+    input[type="search"] {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
     }
 
     .brand small {
@@ -349,6 +474,31 @@
       margin-bottom: 14px;
       display: none;
     }
+
+    .ai-brief-card {
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.16), rgba(56, 189, 248, 0.10));
+      border: 1px solid rgba(167, 139, 250, 0.42);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+
+    .btn-ai {
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      border: 1px solid #8b5cf6;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .btn-ai:hover {
+      filter: brightness(1.08);
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+    }
+
+    .btn-ai:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
   </style>
 </head>
 
@@ -374,6 +524,7 @@
       <input type="date" id="targetDate" onchange="loadBriefing()" />
       <button class="btn-ghost" onclick="resetGlobalBriefing()">🧹 Limpar</button>
       <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button class="btn-ai" id="btnGenAiBrief" onclick="generateAiBriefing()">🤖 Parecer IA</button>
       <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar WhatsApp</button>
       <button onclick="loadBriefing()">↻ Atualizar</button>
     </div>
@@ -382,6 +533,22 @@
   <main>
     <div id="errBar" class="err-bar"></div>
     <div id="zeroBanner" class="alert-banner"></div>
+
+    <section class="ai-brief-card" id="aiBriefPanel">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <h2 style="font-size:15px; margin:0; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            🤖 Parecer Investigativo Matinal (Google Gemini)
+            <span id="aiBriefBadge" class="badge st-sem_movimento_dia" style="font-size:10px;">Pronto para gerar</span>
+          </h2>
+          <small id="aiBriefSub" style="color:var(--muted);">Gera síntese executiva + top ações do dia e injeta
+            automaticamente no resumo de WhatsApp da diretoria (também roda às 07:00 quando GEMINI_API_KEY está
+            ativa).</small>
+        </div>
+        <button class="btn-ai" id="btnGenAiBriefInner" onclick="generateAiBriefing()">🤖 Gerar Parecer IA agora</button>
+      </div>
+      <div id="aiBriefContent" style="margin-top:10px; display:none;"></div>
+    </section>
 
     <section class="kpis">
       <div class="kpi"><label>Postos Ativos no Dia</label>
@@ -445,7 +612,8 @@
       </div>
 
       <div class="panel">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
           <h2 style="margin:0;">📲 Resumo Pronto para WhatsApp da Diretoria</h2>
           <div style="display:flex; gap:6px;">
             <button style="padding:5px 10px; font-size:12px;" onclick="copyWhatsApp()">📋 Copiar</button>
@@ -502,8 +670,10 @@
   <div class="modal-backdrop" id="keyModalBackdrop" onclick="if(event.target===this) closeKeyModal()">
     <div class="modal">
       <h3 style="margin-bottom:6px;">🔑 Chave de Acesso do Briefing</h3>
-      <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">Informe o <code>X-Audit-Key</code> (deixe em branco se sem chave local).</p>
-      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..." style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
+      <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">Informe o <code>X-Audit-Key</code> (deixe em
+        branco se sem chave local).</p>
+      <input type="password" id="apiKeyInput" placeholder="Cole sua AUDIT_API_KEY aqui..."
+        style="width:100%; background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px;" />
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
         <button onclick="closeKeyModal()">Cancelar</button>
         <button class="btn-primary" onclick="saveKeyModal()">Salvar e Atualizar</button>
@@ -746,6 +916,7 @@
 
       document.getElementById('waVisual').innerHTML = formatWhatsAppHtml(lastWaText);
       document.getElementById('waBox').textContent = waMode === 'md' ? lastMdText : lastWaText;
+      renderAiBriefingSection(b.auditoria_ia || {});
 
       destaquesRows = au.destaques_do_dia || [];
       const dPostoSel = document.getElementById('dPosto');
@@ -761,6 +932,74 @@
       dRuleSel.value = prevDr;
 
       renderDestaquesTable();
+    }
+
+    function renderAiBriefingSection(aiSec) {
+      const badge = document.getElementById('aiBriefBadge');
+      const content = document.getElementById('aiBriefContent');
+      const sub = document.getElementById('aiBriefSub');
+      if (!badge || !content) return;
+      const narr = aiSec?.narrativa_ia;
+      const casosInfo = aiSec?.casos_abertos
+        ? ` • Fila IA: ${fmtNum(aiSec.casos_abertos)} casos consolidados (${fmtNum(aiSec.casos_analisados_pendentes_aprovacao || 0)} prontos p/ 1 clique)`
+        : '';
+      if (aiSec?.ia_configurada) {
+        sub.textContent = `Gemini (${aiSec.model || 'gemini-3.5-flash-lite'}) ativo${casosInfo}`;
+      } else {
+        sub.textContent = `Configure GEMINI_API_KEY no .env para ativar o parecer automático da IA${casosInfo}`;
+      }
+      if (narr && narr.manchete) {
+        badge.className = 'badge st-ativo';
+        badge.textContent = `✅ Gerado (${narr.model || 'Gemini'})`;
+        const acoesHtml = (narr.top_acoes_hoje || []).length
+          ? `<ul style="margin:8px 0 0 18px; font-size:13px; line-height:1.55;">${narr.top_acoes_hoje.map(a => `<li>${escapeHtml(a)}</li>`).join('')}</ul>`
+          : '';
+        content.style.display = 'block';
+        content.innerHTML = `
+          <div style="font-size:14.5px; font-weight:700; color:#e9d5ff;">${escapeHtml(narr.manchete)}</div>
+          ${narr.diagnostico_executivo ? `<p style="font-size:13px; color:var(--text); margin-top:6px; line-height:1.55;">${escapeHtml(narr.diagnostico_executivo)}</p>` : ''}
+          ${acoesHtml ? `<div style="margin-top:8px; font-size:12px; color:#93c5fd; font-weight:700;">👉 Ações prioritárias para hoje:</div>${acoesHtml}` : ''}
+        `;
+      } else {
+        badge.className = aiSec?.ia_configurada ? 'badge st-sem_movimento_dia' : 'badge st-sem_movimento_7d';
+        badge.textContent = aiSec?.ia_configurada ? 'Clique para gerar' : 'Falta GEMINI_API_KEY';
+        content.style.display = 'none';
+      }
+    }
+
+    async function generateAiBriefing() {
+      const b1 = document.getElementById('btnGenAiBrief');
+      const b2 = document.getElementById('btnGenAiBriefInner');
+      const errBar = document.getElementById('errBar');
+      [b1, b2].forEach(b => { if (b) { b.disabled = true; b.textContent = '⏳ Gerando com Gemini...'; } });
+      try {
+        const params = new URLSearchParams();
+        const dt = document.getElementById('targetDate').value;
+        const bPosto = document.getElementById('bPosto').value;
+        if (dt) params.set('target_date', dt);
+        if (bPosto) params.set('id_posto', bPosto);
+        const qs = params.toString();
+        const res = await fetch('/briefing/ai-summary' + (qs ? '?' + qs : ''), {
+          method: 'POST',
+          headers: getHeaders()
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errBar.style.display = 'block';
+          errBar.textContent = data.detail || `Erro ${res.status} ao gerar parecer IA.`;
+          return;
+        }
+        errBar.style.display = 'none';
+        lastWaText = data.whatsapp_text || '';
+        lastMdText = data.markdown || '';
+        document.getElementById('waVisual').innerHTML = formatWhatsAppHtml(lastWaText);
+        document.getElementById('waBox').textContent = waMode === 'md' ? lastMdText : lastWaText;
+        renderAiBriefingSection(data.briefing?.auditoria_ia || {});
+        showToast('🤖 Parecer Investigativo da IA gerado e incluído no WhatsApp!');
+      } finally {
+        if (b1) { b1.disabled = false; b1.textContent = '🤖 Parecer IA'; }
+        if (b2) { b2.disabled = false; b2.textContent = '🤖 Gerar Parecer IA agora'; }
+      }
     }
 
     async function copyWhatsApp() {
