@@ -23,12 +23,22 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
-from fastapi.responses import HTMLResponse
+from urllib.parse import quote
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from gasforyou_router import router as gasforyou_router
 from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, GeminiAuditError
 from intelligence.audit_router import audit_router, get_audit_store, get_gemini_client, require_audit_access
+from intelligence.auth import (
+    auth_router,
+    default_home_for_role,
+    get_session_user,
+    is_login_configured,
+    role_can_access_audit,
+    role_can_access_commercial,
+)
 from intelligence.briefing import build_daily_briefing, render_markdown, render_whatsapp_text
 from intelligence.commercial_router import commercial_router, get_commercial_store
 from intelligence.storage import IntelligenceStore
@@ -62,6 +72,8 @@ def mount_gas4u(
         shared_store = IntelligenceStore(db_path)
         app.dependency_overrides[get_audit_store] = lambda: shared_store
         app.dependency_overrides[get_commercial_store] = lambda: shared_store
+
+    app.include_router(auth_router)
 
     if include_gasforyou_api:
         app.include_router(gasforyou_router)
@@ -149,33 +161,54 @@ def mount_gas4u(
                 "markdown": render_markdown(full_briefing),
             }
 
+    def _guard_ui_page(request: Request, filename: str, *, required_area: Optional[str] = None) -> Response:
+        if is_login_configured():
+            user = get_session_user(request)
+            if user is None:
+                nxt = quote(request.url.path, safe="/")
+                return RedirectResponse(url=f"/login?next={nxt}", status_code=status.HTTP_303_SEE_OTHER)
+            role = user.get("role")
+            if required_area == "audit" and not role_can_access_audit(role):
+                return RedirectResponse(url=default_home_for_role(role or ""), status_code=status.HTTP_303_SEE_OTHER)
+            if required_area == "commercial" and not role_can_access_commercial(role):
+                return RedirectResponse(url=default_home_for_role(role or ""), status_code=status.HTTP_303_SEE_OTHER)
+        return _read_ui(filename)
+
     if include_ui:
+
+        @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
+        def login_ui(request: Request) -> Response:
+            user = get_session_user(request)
+            if user is not None:
+                return RedirectResponse(url=default_home_for_role(user.get("role") or ""), status_code=status.HTTP_303_SEE_OTHER)
+            return _read_ui("login.html")
+
         if include_portal_root:
 
             @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-            def portal_home_root() -> HTMLResponse:
-                return _read_ui("index.html")
+            def portal_home_root(request: Request) -> Response:
+                return _guard_ui_page(request, "index.html")
 
         @app.get("/gas4u/ui", response_class=HTMLResponse, include_in_schema=False)
-        def portal_home_gas4u() -> HTMLResponse:
-            return _read_ui("index.html")
+        def portal_home_gas4u(request: Request) -> Response:
+            return _guard_ui_page(request, "index.html")
 
         if include_audit:
 
             @app.get("/audit/ui", response_class=HTMLResponse, include_in_schema=False)
-            def audit_ui() -> HTMLResponse:
-                return _read_ui("audit.html")
+            def audit_ui(request: Request) -> Response:
+                return _guard_ui_page(request, "audit.html", required_area="audit")
 
         if include_commercial:
 
             @app.get("/commercial/ui", response_class=HTMLResponse, include_in_schema=False)
-            def commercial_ui() -> HTMLResponse:
-                return _read_ui("commercial.html")
+            def commercial_ui(request: Request) -> Response:
+                return _guard_ui_page(request, "commercial.html", required_area="commercial")
 
         if include_briefing:
 
             @app.get("/briefing/ui", response_class=HTMLResponse, include_in_schema=False)
-            def briefing_ui() -> HTMLResponse:
-                return _read_ui("briefing.html")
+            def briefing_ui(request: Request) -> Response:
+                return _guard_ui_page(request, "briefing.html", required_area="audit")
 
     return app

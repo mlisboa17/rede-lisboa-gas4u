@@ -15,10 +15,11 @@ import secrets
 from datetime import date
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from intelligence.auth import get_session_user, is_login_configured, role_can_access_commercial
 from intelligence.commercial_engine import CommercialEngine
 from intelligence.customer_enrichment import enrich_customers_from_csv_text, sync_customers_from_webposto_api
 from intelligence.storage import IntelligenceStore
@@ -30,16 +31,21 @@ def get_commercial_store() -> IntelligenceStore:
 
 
 def require_commercial_access(
+    request: Request,
     x_commercial_key: Optional[str] = Header(default=None, alias="X-Commercial-Key"),
 ) -> None:
-    expected = os.getenv("COMMERCIAL_API_KEY")
-    if not expected:
+    user = get_session_user(request)
+    if user is not None and role_can_access_commercial(user.get("role")):
         return
-    if not x_commercial_key or not secrets.compare_digest(x_commercial_key, expected):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acesso negado ao modulo Comercial. Informe um X-Commercial-Key valido.",
-        )
+    expected = os.getenv("COMMERCIAL_API_KEY")
+    if expected and x_commercial_key and secrets.compare_digest(x_commercial_key, expected):
+        return
+    if not expected and not is_login_configured():
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Acesso negado ao modulo Comercial. Faca login em /login ou informe um X-Commercial-Key valido.",
+    )
 
 
 commercial_router = APIRouter(

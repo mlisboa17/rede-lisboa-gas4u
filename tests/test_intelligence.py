@@ -1747,6 +1747,96 @@ def test_producao_health_backup_sqlite_e_bootstrap_postos_base64(
     assert loaded[0].identificador == "ID_SECRETO_TESTE"
 
 
+def test_login_por_usuario_senha_cookie_perfis_e_logout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import FastAPI
+    from intelligence.plugin import mount_gas4u
+
+    monkeypatch.setenv("AUDIT_API_KEY", "api-key-audit-legado")
+    monkeypatch.setenv("COMMERCIAL_API_KEY", "api-key-comm-legado")
+    monkeypatch.setenv("AUTH_ADMIN_USER", "diretoria")
+    monkeypatch.setenv("AUTH_ADMIN_PASSWORD", "SenhaDir@2026")
+    monkeypatch.setenv("AUTH_AUDIT_USER", "auditoria")
+    monkeypatch.setenv("AUTH_AUDIT_PASSWORD", "SenhaAud@2026")
+    monkeypatch.setenv("AUTH_COMMERCIAL_USER", "comercial")
+    monkeypatch.setenv("AUTH_COMMERCIAL_PASSWORD", "SenhaCom@2026")
+
+    app = FastAPI()
+    mount_gas4u(app, include_portal_root=True, db_path=tmp_path / "auth_login.db")
+    client = TestClient(app)
+
+    # 1) Sem login: paginas UI redirecionam para /login e APIs retornam 403
+    r_ui = client.get("/audit/ui", follow_redirects=False)
+    assert r_ui.status_code == 303
+    assert r_ui.headers["location"] == "/login?next=/audit/ui"
+
+    r_login_page = client.get("/login")
+    assert r_login_page.status_code == 200
+    assert "Rede Lisboa" in r_login_page.text
+
+    assert client.get("/audit/dashboard").status_code == 403
+    assert client.get("/commercial/dashboard").status_code == 403
+    assert client.get("/auth/me").json() == {
+        "login_enabled": True,
+        "authenticated": False,
+        "user": None,
+    }
+
+    # 2) Senha incorreta -> 401
+    r_bad = client.post("/auth/login", json={"username": "auditoria", "password": "errada"})
+    assert r_bad.status_code == 401
+
+    # 3) Login perfil auditoria -> acessa Auditoria e Briefing, bloqueado no Comercial
+    r_aud = client.post(
+        "/auth/login",
+        json={"username": "auditoria", "password": "SenhaAud@2026", "next": "/audit/ui"},
+    )
+    assert r_aud.status_code == 200
+    assert r_aud.json()["user"]["role"] == "auditoria"
+    assert r_aud.json()["redirect"] == "/audit/ui"
+    assert client.get("/audit/ui", follow_redirects=False).status_code == 200
+    assert client.get("/audit/dashboard").status_code == 200
+    assert client.get("/briefing/latest").status_code == 200
+    assert client.get("/commercial/dashboard").status_code == 403
+    r_comm_ui = client.get("/commercial/ui", follow_redirects=False)
+    assert r_comm_ui.status_code == 303
+    assert r_comm_ui.headers["location"] == "/audit/ui"
+
+    # 4) Logout limpa cookie e volta a bloquear
+    assert client.post("/auth/logout").status_code == 200
+    assert client.get("/audit/dashboard").status_code == 403
+
+    # 5) Login perfil comercial -> acessa Comercial, bloqueado na Auditoria
+    r_com = client.post(
+        "/auth/login",
+        json={"username": "comercial", "password": "SenhaCom@2026"},
+    )
+    assert r_com.status_code == 200
+    assert r_com.json()["redirect"] == "/commercial/ui"
+    assert client.get("/commercial/dashboard").status_code == 200
+    assert client.get("/audit/dashboard").status_code == 403
+    assert client.post("/auth/logout").status_code == 200
+
+    # 6) Login perfil diretoria (admin) -> acessa tudo (Portal, Auditoria, Briefing e Comercial)
+    r_dir = client.post(
+        "/auth/login",
+        json={"username": "diretoria", "password": "SenhaDir@2026"},
+    )
+    assert r_dir.status_code == 200
+    assert r_dir.json()["user"]["role"] == "admin"
+    assert client.get("/", follow_redirects=False).status_code == 200
+    assert client.get("/audit/dashboard").status_code == 200
+    assert client.get("/commercial/dashboard").status_code == 200
+    assert client.get("/auth/me").json()["authenticated"] is True
+    assert client.post("/auth/logout").status_code == 200
+
+    # 7) Retrocompatibilidade com integracoes via header X-Audit-Key / X-Commercial-Key
+    assert client.get("/audit/dashboard", headers={"X-Audit-Key": "api-key-audit-legado"}).status_code == 200
+    assert client.get("/commercial/dashboard", headers={"X-Commercial-Key": "api-key-comm-legado"}).status_code == 200
+
+
+
 
 
 

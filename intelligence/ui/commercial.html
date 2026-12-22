@@ -803,7 +803,8 @@
     </nav>
     <div class="actions">
       <button onclick="openEnrichTab()">📞 Enriquecer Telefones</button>
-      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="apiKeyBtn" onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="logoutBtn" style="display:none;" onclick="doLogout()">👤 Sair</button>
       <button onclick="exportCurrentCsv()">📥 Exportar CSV</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
     </div>
@@ -1587,7 +1588,11 @@
         headers: { 'Content-Type': 'application/json', ...getHeaders(), ...(opts.headers || {}) }
       });
       if (res.status === 403) {
-        showError('Acesso negado (403). Clique em "🔑 Chave API" e informe o COMMERCIAL_API_KEY.');
+        if (loginEnabled) {
+          window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+          throw new Error('403');
+        }
+        showError('Acesso negado (403). Faça login ou informe o COMMERCIAL_API_KEY.');
         throw new Error('403');
       }
       if (!res.ok) {
@@ -2020,7 +2025,37 @@
       }
     }
 
+    let loginEnabled = false;
+    async function initSessionHeader() {
+      try {
+        const res = await fetch('/auth/me');
+        if (!res.ok) return;
+        const me = await res.json();
+        loginEnabled = !!me.login_enabled;
+        if (me.login_enabled) {
+          const kb = document.getElementById('apiKeyBtn');
+          if (kb) kb.style.display = 'none';
+        }
+        if (me.authenticated && me.user) {
+          const lb = document.getElementById('logoutBtn');
+          if (lb) {
+            lb.style.display = 'inline-flex';
+            lb.textContent = `👤 ${me.user.name} • Sair`;
+          }
+          if (me.user.role === 'comercial') {
+            document.querySelectorAll('a[href="/audit/ui"], a[href="/briefing/ui"]').forEach(a => a.style.display = 'none');
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function doLogout() {
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/login';
+    }
+
     async function loadAll() {
+      await initSessionHeader();
       await loadDashboard();
       await Promise.all([loadCampaigns(), loadCustomers(), loadAnomalies()]);
     }

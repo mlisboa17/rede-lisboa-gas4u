@@ -14,12 +14,13 @@ import secrets
 from datetime import date
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, GeminiAuditError
 from intelligence.audit_engine import AuditEngine
+from intelligence.auth import get_session_user, is_login_configured, role_can_access_audit
 from intelligence.config import clean_digits
 from intelligence.storage import IntelligenceStore
 from intelligence.webposto_api_client import WebPostoApiConfig, WebPostoApiError
@@ -38,15 +39,22 @@ def get_gemini_client() -> GeminiAuditClient:
     return GeminiAuditClient()
 
 
-def require_audit_access(x_audit_key: Optional[str] = Header(default=None, alias="X-Audit-Key")) -> None:
-    expected = os.getenv("AUDIT_API_KEY")
-    if not expected:
+def require_audit_access(
+    request: Request,
+    x_audit_key: Optional[str] = Header(default=None, alias="X-Audit-Key"),
+) -> None:
+    user = get_session_user(request)
+    if user is not None and role_can_access_audit(user.get("role")):
         return
-    if not x_audit_key or not secrets.compare_digest(x_audit_key, expected):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Acesso negado ao modulo de Auditoria. Informe um X-Audit-Key valido.",
-        )
+    expected = os.getenv("AUDIT_API_KEY")
+    if expected and x_audit_key and secrets.compare_digest(x_audit_key, expected):
+        return
+    if not expected and not is_login_configured():
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Acesso negado ao modulo de Auditoria. Faca login em /login ou informe um X-Audit-Key valido.",
+    )
 
 
 audit_router = APIRouter(

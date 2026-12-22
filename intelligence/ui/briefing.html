@@ -523,7 +523,8 @@
       </select>
       <input type="date" id="targetDate" onchange="loadBriefing()" />
       <button class="btn-ghost" onclick="resetGlobalBriefing()">🧹 Limpar</button>
-      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="apiKeyBtn" onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="logoutBtn" style="display:none;" onclick="doLogout()">👤 Sair</button>
       <button class="btn-ai" id="btnGenAiBrief" onclick="generateAiBriefing()">🤖 Parecer IA</button>
       <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar WhatsApp</button>
       <button onclick="loadBriefing()">↻ Atualizar</button>
@@ -863,8 +864,12 @@
       const url = '/briefing/latest' + (qs ? '?' + qs : '');
       const res = await fetch(url, { headers: getHeaders() });
       if (!res.ok) {
+        if (res.status === 403 && loginEnabled) {
+          window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+          return;
+        }
         errBar.style.display = 'block';
-        errBar.textContent = res.status === 403 ? 'Acesso negado (403). Clique em "🔑 Chave API".' : `Erro ${res.status}`;
+        errBar.textContent = res.status === 403 ? 'Acesso negado (403). Faça login ou informe a chave API.' : `Erro ${res.status}`;
         return;
       }
       errBar.style.display = 'none';
@@ -1028,7 +1033,39 @@
       if (e.key === '/') { e.preventDefault(); document.getElementById('dSearch')?.focus(); }
     });
 
-    loadBriefing();
+    let loginEnabled = false;
+    async function initSessionHeader() {
+      try {
+        const res = await fetch('/auth/me');
+        if (!res.ok) return;
+        const me = await res.json();
+        loginEnabled = !!me.login_enabled;
+        if (me.login_enabled) {
+          const kb = document.getElementById('apiKeyBtn');
+          if (kb) kb.style.display = 'none';
+        }
+        if (me.authenticated && me.user) {
+          const lb = document.getElementById('logoutBtn');
+          if (lb) {
+            lb.style.display = 'inline-flex';
+            lb.textContent = `👤 ${me.user.name} • Sair`;
+          }
+          if (me.user.role === 'auditoria') {
+            document.querySelectorAll('a[href="/commercial/ui"]').forEach(a => a.style.display = 'none');
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function doLogout() {
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/login';
+    }
+
+    (async () => {
+      await initSessionHeader();
+      await loadBriefing();
+    })();
   </script>
 </body>
 

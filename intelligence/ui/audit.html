@@ -1132,7 +1132,8 @@
     <div class="actions">
       <button class="btn-ai" onclick="switchTab('ai')">🤖 Triagem IA</button>
       <button onclick="openUploadTab()">🔌 Frentistas (WebPosto API / CSV)</button>
-      <button onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="apiKeyBtn" onclick="openKeyModal()">🔑 Chave API</button>
+      <button id="logoutBtn" style="display:none;" onclick="doLogout()">👤 Sair</button>
       <button onclick="exportCsv()">📥 Exportar CSV</button>
       <button class="btn-primary" onclick="loadAll()">↻ Atualizar</button>
     </div>
@@ -2008,7 +2009,11 @@
         headers: { 'Content-Type': 'application/json', ...getHeaders(), ...(opts.headers || {}) }
       });
       if (res.status === 403) {
-        showError('Acesso negado (403). Clique em "🔑 Chave API" e informe o AUDIT_API_KEY.');
+        if (loginEnabled) {
+          window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+          throw new Error('403');
+        }
+        showError('Acesso negado (403). Faça login ou informe o AUDIT_API_KEY.');
         throw new Error('403');
       }
       if (!res.ok) {
@@ -3647,7 +3652,40 @@
       showToast('📋 Dossiê da Rede copiado para WhatsApp!');
     }
 
+    let loginEnabled = false;
+    async function initSessionHeader() {
+      try {
+        const res = await fetch('/auth/me');
+        if (!res.ok) return;
+        const me = await res.json();
+        loginEnabled = !!me.login_enabled;
+        if (me.login_enabled) {
+          const kb = document.getElementById('apiKeyBtn');
+          if (kb) kb.style.display = 'none';
+        }
+        if (me.authenticated && me.user) {
+          const lb = document.getElementById('logoutBtn');
+          if (lb) {
+            lb.style.display = 'inline-flex';
+            lb.textContent = `👤 ${me.user.name} • Sair`;
+          }
+          if (me.user.role === 'auditoria') {
+            document.querySelectorAll('a[href="/commercial/ui"]').forEach(a => a.style.display = 'none');
+          }
+          if (!localStorage.getItem('audit_actor') || localStorage.getItem('audit_actor') === 'Auditor') {
+            localStorage.setItem('audit_actor', me.user.name);
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function doLogout() {
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/login';
+    }
+
     async function loadAll() {
+      await initSessionHeader();
       await loadDashboard();
       await Promise.all([loadAiCases(), loadAttendantNetworks(), loadAlerts(), loadRanking(), loadAnalytics(), loadWebPostoStatus()]);
     }
