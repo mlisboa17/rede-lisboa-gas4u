@@ -7,9 +7,11 @@ Completamente separado do modulo Comercial, com autenticacao propria
 
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import os
+import re
 import secrets
 from datetime import date
 from typing import Any, Literal, Optional
@@ -22,7 +24,10 @@ from intelligence.ai_auditor import AuditAIOrchestrator, GeminiAuditClient, Gemi
 from intelligence.audit_engine import AuditEngine
 from intelligence.auth import get_session_user, is_login_configured, role_can_access_audit
 from intelligence.config import clean_digits
-from intelligence.storage import IntelligenceStore
+from intelligence.dossier_pdf import build_attendant_network_dossier_pdf, build_case_dossier_pdf
+from intelligence.run_daily import run_daily_pipeline
+from intelligence.scheduler import backup_sqlite_db
+from intelligence.storage import IntelligenceStore, utc_now_iso
 from intelligence.webposto_api_client import WebPostoApiConfig, WebPostoApiError
 from intelligence.webposto_bridge import (
     enrich_from_webposto_records,
@@ -717,6 +722,192 @@ async def analyze_attendant_network_with_ai(
             status.HTTP_429_TOO_MANY_REQUESTS if exc.status_code == 429 else status.HTTP_502_BAD_GATEWAY
         )
         raise HTTPException(status_code=http_code, detail=str(exc)) from exc
+
+
+class SyncNowRequest(BaseModel):
+    sync_days: int = Field(default=2, ge=1, le=30, description="Quantidade de dias para puxar do GAS4YOU + WebPosto.")
+    lookback_days: int = Field(default=30, ge=1, le=180, description="Janela do motor de auditoria.")
+    ai_triage_limit: int = Field(default=0, ge=0, le=30, description="Opcional: triar Top N casos com Gemini.")
+    ai_briefing: bool = Field(default=False, description="Opcional: atualizar parecer IA do Briefing Matinal.")
+    run_backup: bool = Field(default=True, description="Executa backup online SQLite antes/apos a sincronizacao.")
+    skip_sync: bool = Field(default=False, description="Se true, apenas reprocessa motores locais sem chamar APIs.")
+
+
+_SYNC_LOCK = asyncio.Lock()
+_SYNC_STATE: dict[str, Any] = {
+    "running": False,
+    "started_at": None,
+    "actor": None,
+}
+
+
+def _safe_pdf_filename(prefix: str, key: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(key or "item")).strip("_")[:48] or "item"
+    return f"{prefix}_{slug}.pdf"
+
+
+@audit_router.get("/system/status")
+def get_system_operational_status(
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> dict[str, Any]:
+    """Painel de saude operacional: base sincronizada, agendador, backup SQLite, integracoes e historico."""
+    health = store.get_system_health_summary()
+    sched_enabled = os.getenv("ENABLE_DAILY_SCHEDULER", "false").strip().lower() in ("1", "true", "yes", "on", "sim")
+    hour = int(os.getenv("DAILY_RUN_HOUR", "7"))
+    minute = int(os.getenv("DAILY_RUN_MINUTE", "0"))
+    wp_cfg = WebPostoApiConfig.from_env()
+
+    postos_path_env = os.getenv("POSTOS_GASFORYOU_PATH", "").strip()
+    postos_ok = bool(os.getenv("POSTOS_GASFORYOU_JSON", "").strip()) or (
+        bool(postos_path_env) and os.path.exists(postos_path_env)
+    ) or (store.db_path.parent / "postos_gasforyou.json").exists()
+
+    return {
+        **health,
+        "sync_em_andamento": bool(_SYNC_STATE["running"]),
+        "sync_iniciado_em": _SYNC_STATE["started_at"],
+        "sync_solicitado_por": _SYNC_STATE["actor"],
+        "agendador": {
+            "ativo": sched_enabled,
+            "horario": f"{hour:02d}:{minute:02d}",
+            "timezone": os.getenv("TZ", "America/Recife"),
+            "sync_days": int(os.getenv("DAILY_SYNC_DAYS", "2")),
+            "lookback_days": int(os.getenv("DAILY_LOOKBACK_DAYS", "30")),
+        },
+        "integracoes": {
+            "gasforyou_configurado": bool(os.getenv("GASFORYOU_APP_ID", "").strip()) and postos_ok,
+            "webposto_configurado": wp_cfg.is_configured,
+            "gemini_configurado": gemini.config.is_configured,
+            "gemini_model": gemini.config.model,
+        },
+    }
+
+
+@audit_router.post("/system/sync-now")
+async def trigger_manual_sync_now(
+    request: Request,
+    payload: SyncNowRequest = SyncNowRequest(),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> dict[str, Any]:
+    """Executa em 1 clique a sincronizacao GAS4YOU + WebPosto + Auditoria + Comercial + Briefing + Backup."""
+    if _SYNC_LOCK.locked():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ja existe uma sincronizacao em andamento. Aguarde alguns segundos e atualize.",
+        )
+
+    user = get_session_user(request)
+    actor_name = (user.get("name") if user else None) or "Operador API"
+    started_at = utc_now_iso()
+
+    async with _SYNC_LOCK:
+        _SYNC_STATE["running"] = True
+        _SYNC_STATE["started_at"] = started_at
+        _SYNC_STATE["actor"] = actor_name
+        try:
+            backup_file: Optional[str] = None
+            if payload.run_backup:
+                bkp = backup_sqlite_db(store.db_path, retain_days=int(os.getenv("BACKUP_RETAIN_DAYS", "14")))
+                backup_file = bkp.name if bkp else None
+
+            report = await run_daily_pipeline(
+                db_path=store.db_path,
+                skip_sync=payload.skip_sync,
+                sync_days=payload.sync_days,
+                lookback_days=payload.lookback_days,
+                ai_triage_limit=payload.ai_triage_limit,
+                ai_briefing=payload.ai_briefing,
+                trigger="manual_ui",
+                actor=actor_name,
+            )
+            sync_sec = report.get("sync") if isinstance(report.get("sync"), dict) else {}
+            wp_sec = report.get("webposto_attendants_sync") if isinstance(report.get("webposto_attendants_sync"), dict) else {}
+            audit_sec = report.get("audit_run") if isinstance(report.get("audit_run"), dict) else {}
+            cases_sec = report.get("audit_cases_consolidated") if isinstance(report.get("audit_cases_consolidated"), dict) else {}
+            return {
+                "status": "ok",
+                "started_at": started_at,
+                "finished_at": utc_now_iso(),
+                "actor": actor_name,
+                "backup_arquivo": backup_file,
+                "resumo": {
+                    "ops_sincronizadas": sync_sec.get("operacoes_salvas") or sync_sec.get("total_operacoes") or 0,
+                    "postos_ok": sync_sec.get("postos_ok"),
+                    "postos_erro": sync_sec.get("postos_com_erro") or sync_sec.get("postos_erro") or 0,
+                    "webposto_enriquecidas": wp_sec.get("enriquecidas") or wp_sec.get("operacoes_enriquecidas") or 0,
+                    "alertas_gerados": audit_sec.get("alertas_criados") or audit_sec.get("novos_alertas") or 0,
+                    "casos_consolidados": cases_sec.get("casos_consolidados") or 0,
+                },
+            }
+        except Exception as exc:
+            store.record_pipeline_run(
+                run_type="manual_all",
+                status="erro",
+                summary={"trigger": "manual_ui", "actor": actor_name, "sync_days": payload.sync_days, "erro": str(exc)},
+                started_at=started_at,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Falha na sincronizacao manual: {exc}",
+            ) from exc
+        finally:
+            _SYNC_STATE["running"] = False
+            _SYNC_STATE["started_at"] = None
+            _SYNC_STATE["actor"] = None
+
+
+@audit_router.get("/ai/cases/{case_key}/dossier.pdf")
+def download_case_dossier_pdf(
+    case_key: str,
+    request: Request,
+    download: bool = Query(default=True, description="True para baixar como anexo, False para abrir no navegador."),
+    store: IntelligenceStore = Depends(get_audit_store),
+    gemini: GeminiAuditClient = Depends(get_gemini_client),
+) -> Response:
+    """Gera e retorna o Dossie Forense em PDF (pronto para CFTV, RH e Juridico) de um Caso Consolidado."""
+    detail = AuditAIOrchestrator(store, gemini_client=gemini).get_case_detail(case_key)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Caso de auditoria IA nao encontrado.")
+    user = get_session_user(request)
+    actor_name = (user.get("name") if user else None) or "Auditoria Rede Lisboa"
+    pdf_bytes = build_case_dossier_pdf(detail, generated_by=actor_name)
+    fname = _safe_pdf_filename("dossie_caso", case_key)
+    disp = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'{disp}; filename="{fname}"'},
+    )
+
+
+@audit_router.get("/attendants/networks/{attendant_key}/dossier.pdf")
+def download_attendant_network_dossier_pdf(
+    attendant_key: str,
+    request: Request,
+    data_inicio: Optional[date] = Query(default=None),
+    data_fim: Optional[date] = Query(default=None),
+    download: bool = Query(default=True, description="True para baixar como anexo, False para abrir no navegador."),
+    store: IntelligenceStore = Depends(get_audit_store),
+) -> Response:
+    """Gera e retorna o Dossie Forense em PDF da Rede do Frentista (com roteiro de CFTV e contas vinculadas)."""
+    detail = AuditEngine(store).get_attendant_network_detail(
+        attendant_key,
+        data_inicio=data_inicio,
+        data_fim=data_fim,
+    )
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rede de frentista nao encontrada.")
+    user = get_session_user(request)
+    actor_name = (user.get("name") if user else None) or "Auditoria Rede Lisboa"
+    pdf_bytes = build_attendant_network_dossier_pdf(detail, generated_by=actor_name)
+    fname = _safe_pdf_filename("dossie_rede_frentista", detail.get("nome_frentista") or attendant_key)
+    disp = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'{disp}; filename="{fname}"'},
+    )
 
 
 def create_audit_app() -> FastAPI:

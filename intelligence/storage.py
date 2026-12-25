@@ -836,6 +836,124 @@ class IntelligenceStore:
             )
             return int(cur.lastrowid)
 
+    def list_pipeline_runs(self, limit: int = 12) -> list[dict[str, Any]]:
+        """Retorna as ultimas execucoes de rotinas (diaria, sync manual, etc.) com resumo compacto."""
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, run_type, started_at, finished_at, status, summary_json
+                FROM pipeline_runs
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (max(1, min(int(limit), 100)),),
+            ).fetchall()
+
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            d = dict(r)
+            try:
+                raw_sum = json.loads(d.pop("summary_json", "{}") or "{}")
+            except (TypeError, ValueError):
+                raw_sum = {}
+
+            # Calcula duracao em segundos quando disponivel
+            duracao_s: Optional[float] = None
+            try:
+                if d.get("started_at") and d.get("finished_at"):
+                    t0 = datetime.fromisoformat(str(d["started_at"]).replace("Z", "+00:00"))
+                    t1 = datetime.fromisoformat(str(d["finished_at"]).replace("Z", "+00:00"))
+                    duracao_s = round(max(0.0, (t1 - t0).total_seconds()), 1)
+            except ValueError:
+                duracao_s = None
+
+            sync_sec = raw_sum.get("sync") if isinstance(raw_sum.get("sync"), dict) else {}
+            wp_sec = raw_sum.get("webposto_attendants_sync") if isinstance(raw_sum.get("webposto_attendants_sync"), dict) else {}
+            audit_sec = raw_sum.get("audit_run") if isinstance(raw_sum.get("audit_run"), dict) else {}
+            cases_sec = raw_sum.get("audit_cases_consolidated") if isinstance(raw_sum.get("audit_cases_consolidated"), dict) else {}
+
+            d["duracao_s"] = duracao_s
+            d["resumo"] = {
+                "trigger": raw_sum.get("trigger") or ("automatica" if str(d["run_type"]).startswith("daily") else "manual"),
+                "actor": raw_sum.get("actor"),
+                "sync_days": raw_sum.get("sync_days"),
+                "ops_sincronizadas": sync_sec.get("operacoes_salvas") or sync_sec.get("total_operacoes") or sync_sec.get("operacoes_importadas"),
+                "postos_ok": sync_sec.get("postos_ok"),
+                "postos_erro": sync_sec.get("postos_com_erro") or sync_sec.get("postos_erro"),
+                "webposto_status": wp_sec.get("status") or ("ok" if wp_sec.get("enriquecidas") is not None else None),
+                "webposto_enriquecidas": wp_sec.get("enriquecidas") or wp_sec.get("operacoes_enriquecidas"),
+                "alertas_gerados": audit_sec.get("alertas_criados") or audit_sec.get("novos_alertas"),
+                "casos_consolidados": cases_sec.get("casos_consolidados"),
+                "erro": raw_sum.get("erro"),
+            }
+            out.append(d)
+        return out
+
+    def get_system_health_summary(self) -> dict[str, Any]:
+        """Resumo operacional do banco, backups SQLite e ultimas execucoes de rotina."""
+        with self.connect() as conn:
+            op_row = conn.execute(
+                """
+                SELECT COUNT(*) AS total_ops,
+                       MAX(data_dia) AS max_dia,
+                       MAX(data_hora) AS max_hora,
+                       MIN(data_dia) AS min_dia
+                FROM operations
+                """
+            ).fetchone()
+            max_dia = op_row["max_dia"]
+            postos_ultimo_dia = 0
+            if max_dia:
+                postos_ultimo_dia = int(
+                    conn.execute(
+                        "SELECT COUNT(DISTINCT id_posto) AS n FROM operations WHERE data_dia = ?",
+                        (max_dia,),
+                    ).fetchone()["n"]
+                )
+            postos_total = int(conn.execute("SELECT COUNT(DISTINCT id_posto) AS n FROM operations").fetchone()["n"])
+            clientes_total = int(conn.execute("SELECT COUNT(*) AS n FROM customers").fetchone()["n"])
+            alertas_abertos = int(
+                conn.execute("SELECT COUNT(*) AS n FROM audit_alerts WHERE status IN ('aberta', 'em_analise')").fetchone()["n"]
+            )
+            casos_abertos = int(
+                conn.execute("SELECT COUNT(*) AS n FROM audit_ai_cases WHERE alert_count > 0").fetchone()["n"]
+            )
+
+        db_size_mb = round(self.db_path.stat().st_size / (1024 * 1024), 2) if self.db_path.exists() else 0.0
+
+        # Verifica pasta de backups online SQLite
+        backup_dir = self.db_path.parent / "backups"
+        backups = sorted(backup_dir.glob("intelligence_*.db"), key=lambda p: p.stat().st_mtime, reverse=True) if backup_dir.exists() else []
+        ultimo_backup = None
+        if backups:
+            latest = backups[0]
+            st = latest.stat()
+            ultimo_backup = {
+                "arquivo": latest.name,
+                "atualizado_em": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "tamanho_mb": round(st.st_size / (1024 * 1024), 2),
+                "total_backups_retidos": len(backups),
+            }
+
+        runs = self.list_pipeline_runs(limit=12)
+        return {
+            "banco": {
+                "total_operacoes": int(op_row["total_ops"] or 0),
+                "total_clientes": clientes_total,
+                "postos_mapeados_no_banco": postos_total,
+                "postos_ativos_ultimo_dia": postos_ultimo_dia,
+                "primeira_data": op_row["min_dia"],
+                "ultima_data": max_dia,
+                "ultima_operacao_em": op_row["max_hora"],
+                "alertas_abertos": alertas_abertos,
+                "casos_ia_abertos": casos_abertos,
+                "tamanho_mb": db_size_mb,
+            },
+            "ultimo_backup": ultimo_backup,
+            "ultima_execucao": runs[0] if runs else None,
+            "ultimas_execucoes": runs,
+        }
+
     # -- Auditoria IA: casos consolidados e pareceres --------------------------
 
     def upsert_ai_cases_batch(self, cases: list[dict[str, Any]]) -> dict[str, int]:

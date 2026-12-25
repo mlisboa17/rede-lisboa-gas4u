@@ -52,10 +52,18 @@ async def run_daily_pipeline(
     briefing_dir: Optional[Path] = None,
     ai_triage_limit: int = 0,
     ai_briefing: bool = False,
+    trigger: str = "automatica",
+    actor: Optional[str] = None,
 ) -> dict[str, Any]:
     started_at = utc_now_iso()
     store = IntelligenceStore(db_path)
-    report: dict[str, Any] = {"started_at": started_at, "db_path": str(db_path)}
+    report: dict[str, Any] = {
+        "started_at": started_at,
+        "db_path": str(db_path),
+        "trigger": trigger,
+        "actor": actor,
+        "sync_days": sync_days,
+    }
 
     if bootstrap_local:
         report["bootstrap_local"] = import_local_seed(store)
@@ -115,7 +123,8 @@ async def run_daily_pipeline(
         report["briefing_files"] = save_briefing_files(briefing, out_dir)
         report["briefing"] = briefing
 
-    store.record_pipeline_run(run_type=f"daily_{only}", status="ok", summary=report, started_at=started_at)
+    run_type = f"manual_{only}" if trigger == "manual_ui" else f"daily_{only}"
+    store.record_pipeline_run(run_type=run_type, status="ok", summary=report, started_at=started_at)
     return report
 
 

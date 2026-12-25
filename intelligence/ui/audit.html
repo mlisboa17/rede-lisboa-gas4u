@@ -1130,6 +1130,7 @@
       <a class="nav-pill" href="/briefing/ui">📋 Briefing</a>
     </nav>
     <div class="actions">
+      <button class="btn-ok" id="btnOpenSyncModal" onclick="openSyncModal()">🔄 Sincronizar Agora</button>
       <button class="btn-ai" onclick="switchTab('ai')">🤖 Triagem IA</button>
       <button onclick="openUploadTab()">🔌 Frentistas (WebPosto API / CSV)</button>
       <button id="apiKeyBtn" onclick="openKeyModal()">🔑 Chave API</button>
@@ -1145,6 +1146,15 @@
       <span>⚠️ <strong>Governança:</strong> Alertas sinalizam anomalias para verificação humana no WebPosto/CFTV —
         <strong>não</strong> constituem prova de fraude ou culpa.</span>
       <span id="frentistaNotice"></span>
+    </div>
+
+    <div id="opsHealthStrip" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(15,23,42,0.75); border:1px solid var(--border); border-radius:10px; padding:8px 14px; margin-bottom:14px; font-size:12px;">
+      <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center;" id="opsHealthPills">
+        <span style="color:var(--muted);">⏳ Carregando status operacional...</span>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="btn-ghost" style="padding:4px 10px; font-size:11.5px;" onclick="openSyncModal()">📊 Histórico & Sincronizar</button>
+      </div>
     </div>
 
     <section class="global-filters" aria-label="Filtros globais da Auditoria">
@@ -1778,6 +1788,7 @@
           <small id="aiMSub" style="color:var(--muted);"></small>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-warn" id="aiMPdfBtn" onclick="downloadCurrentCasePdf()" title="Baixar Dossiê Forense completo em PDF para CFTV / RH / Diretoria">📄 Baixar Dossiê PDF</button>
           <button class="btn-ai" id="aiMReanalyzeBtn" onclick="reanalyzeCurrentAiCase()">🤖 Analisar / Reanalisar com Gemini</button>
           <button onclick="closeAiCaseModal()">✕ Fechar</button>
         </div>
@@ -1812,12 +1823,67 @@
           <small id="netMSub" style="color:var(--muted);"></small>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-warn" id="netMPdfBtn" onclick="downloadCurrentNetworkPdf()" title="Baixar Dossiê Forense em PDF com Roteiro CFTV">📄 Baixar Dossiê PDF</button>
           <button class="btn-ai" id="netMAnalyzeBtn" onclick="analyzeCurrentNetworkWithAi()">🤖 Analisar Rede com Gemini</button>
-          <button class="btn-warn" id="netMCopyWaBtn" style="display:none;" onclick="copyNetworkWa()">📋 Copiar Dossiê (WhatsApp)</button>
+          <button class="btn-ghost" id="netMCopyWaBtn" style="display:none;" onclick="copyNetworkWa()">📋 Copiar WhatsApp</button>
           <button onclick="closeNetworkModal()">✕ Fechar</button>
         </div>
       </div>
       <div id="netMBody" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="syncModalBackdrop" onclick="if(event.target===this) closeSyncModal()">
+    <div class="modal" style="max-width:860px;">
+      <div style="display:flex; justify-content:space-between; align-items:start; gap:12px; flex-wrap:wrap;">
+        <div>
+          <h3>🔄 Central Operacional & Sincronização Manual</h3>
+          <small style="color:var(--muted);">Puxe abastecimentos recentes do GAS4YOU + WebPosto em 1 clique e acompanhe a saúde das rotinas e backups.</small>
+        </div>
+        <button onclick="closeSyncModal()">✕ Fechar</button>
+      </div>
+
+      <div id="syncStatusCards" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-top:14px;"></div>
+
+      <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-top:14px;">
+        <div style="font-weight:700; font-size:13px; margin-bottom:10px;">⚡ Disparar Sincronização Agora</div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <label style="font-size:12.5px; color:var(--muted);">Período:
+            <select id="syncDaysSelect" style="margin-left:6px;">
+              <option value="2" selected>Últimos 2 dias (rápido ~15s)</option>
+              <option value="7">Últimos 7 dias</option>
+              <option value="15">Últimos 15 dias</option>
+              <option value="30">Últimos 30 dias</option>
+            </select>
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="syncAiTriageChk" /> Rodar Triagem IA nos Top 10 casos
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="syncBackupChk" checked /> Backup SQLite antes
+          </label>
+          <button class="btn-ok" id="btnRunSyncNow" onclick="runSyncNow()" style="margin-left:auto;">🔄 Sincronizar Agora</button>
+        </div>
+        <div id="syncProgressMsg" style="display:none; margin-top:10px; font-size:12.5px; color:#93c5fd;"></div>
+      </div>
+
+      <h4 style="font-size:12px; color:var(--muted); text-transform:uppercase; margin:16px 0 8px;">📜 Histórico das Últimas Rotinas</h4>
+      <div class="table-wrap" style="max-height:260px; overflow-y:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Data / Hora</th>
+              <th>Origem</th>
+              <th>Status</th>
+              <th>Duração</th>
+              <th>Resumo</th>
+            </tr>
+          </thead>
+          <tbody id="syncHistoryBody">
+            <tr><td colspan="5" style="text-align:center; color:var(--muted); padding:16px;">Carregando histórico...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -3056,6 +3122,7 @@
             <div style="display:flex; gap:5px; flex-wrap:wrap;">
               ${approveBtn}
               <button style="padding:5px 8px; font-size:12px;" onclick="openAiCaseModal('${escHtml(c.case_key)}')">👁️ Dossiê</button>
+              <button class="btn-ghost" style="padding:5px 8px; font-size:12px;" onclick="downloadCasePdf('${escHtml(c.case_key)}')" title="Baixar Dossiê Forense em PDF">📄 PDF</button>
             </div>
           </td>
         </tr>`;
@@ -3536,6 +3603,7 @@
             <div style="display:flex; gap:5px; flex-wrap:wrap;">
               <button style="padding:5px 8px; font-size:12px;" onclick="openNetworkModal('${escHtml(n.attendant_key)}')">🕸️ Dossiê</button>
               <button class="btn-ai" style="padding:5px 8px; font-size:12px;" onclick="analyzeNetworkQuick('${escHtml(n.attendant_key)}')">🤖 IA</button>
+              <button class="btn-ghost" style="padding:5px 8px; font-size:12px;" onclick="downloadNetworkPdf('${escHtml(n.attendant_key)}')" title="Baixar Dossiê Forense em PDF">📄 PDF</button>
             </div>
           </td>
         </tr>`;
@@ -3684,9 +3752,209 @@
       window.location.href = '/login';
     }
 
+    async function downloadPdfEndpoint(url, fallbackName) {
+      try {
+        showToast('📄 Gerando Dossiê Forense em PDF...');
+        const res = await fetch(url, { headers: getHeaders() });
+        if (res.status === 403 && loginEnabled) {
+          window.location.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+          return;
+        }
+        if (!res.ok) {
+          const txt = await res.text();
+          showError(`Erro ${res.status} ao gerar PDF: ${txt}`);
+          return;
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="([^"]+)"/i);
+        const filename = match ? match[1] : fallbackName;
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+        showToast(`✅ Dossiê PDF baixado (${filename})!`);
+      } catch (e) {
+        showError('Falha ao baixar o Dossiê PDF.');
+      }
+    }
+
+    function downloadCasePdf(caseKey) {
+      return downloadPdfEndpoint(`/audit/ai/cases/${encodeURIComponent(caseKey)}/dossier.pdf`, `dossie_${caseKey}.pdf`);
+    }
+
+    function downloadCurrentCasePdf() {
+      if (!currentAiModalCase?.case_key) return;
+      return downloadCasePdf(currentAiModalCase.case_key);
+    }
+
+    function downloadNetworkPdf(attKey) {
+      const params = new URLSearchParams();
+      const gIni = document.getElementById('gInicio')?.value;
+      const gFim = document.getElementById('gFim')?.value;
+      if (gIni) params.set('data_inicio', gIni);
+      if (gFim) params.set('data_fim', gFim);
+      const qs = params.toString();
+      return downloadPdfEndpoint(`/audit/attendants/networks/${encodeURIComponent(attKey)}/dossier.pdf${qs ? '?' + qs : ''}`, `dossie_rede_${attKey}.pdf`);
+    }
+
+    function downloadCurrentNetworkPdf() {
+      if (!currentNetworkDetail?.attendant_key) return;
+      return downloadNetworkPdf(currentNetworkDetail.attendant_key);
+    }
+
+    function fmtIsoBr(iso) {
+      if (!iso) return '—';
+      try {
+        const dt = new Date(iso);
+        if (isNaN(dt.getTime())) return iso;
+        return dt.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return iso;
+      }
+    }
+
+    let lastSystemStatus = null;
+    async function loadSystemStatus() {
+      try {
+        const st = await apiFetch('/audit/system/status');
+        lastSystemStatus = st;
+        const b = st.banco || {};
+        const ag = st.agendador || {};
+        const bkp = st.ultimo_backup;
+        const lastRun = st.ultima_execucao;
+        const runOk = !lastRun || lastRun.status === 'ok';
+        const pillsEl = document.getElementById('opsHealthPills');
+        if (pillsEl) {
+          pillsEl.innerHTML = `
+            <span>📅 <strong>Base até:</strong> ${escHtml(b.ultima_data || '—')} (${fmtNum(b.postos_ativos_ultimo_dia || 0)} postos no último dia)</span>
+            <span>${runOk ? '✅' : '🚨'} <strong>Última rotina:</strong> ${lastRun ? `${escHtml(lastRun.status.toUpperCase())} (${fmtIsoBr(lastRun.finished_at || lastRun.started_at)})` : 'Sem registro'}</span>
+            <span>💾 <strong>Backup:</strong> ${bkp ? `${escHtml(bkp.arquivo.replace('intelligence_', '').replace('.db', ''))} (${bkp.tamanho_mb} MB)` : 'Pendente'}</span>
+            <span>⏰ <strong>Auto:</strong> ${ag.ativo ? `${escHtml(ag.horario)} diário` : 'Manual'}</span>
+          `;
+        }
+        renderSyncModalBody(st);
+      } catch (e) {}
+    }
+
+    function renderSyncModalBody(st) {
+      if (!st) return;
+      const cards = document.getElementById('syncStatusCards');
+      const b = st.banco || {};
+      const integ = st.integracoes || {};
+      const bkp = st.ultimo_backup;
+      const ag = st.agendador || {};
+      if (cards) {
+        cards.innerHTML = `
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:var(--muted);">BASE HISTÓRICA</div>
+            <div style="font-size:15px; font-weight:700; margin-top:3px;">${fmtNum(b.total_operacoes || 0)} ops</div>
+            <div style="font-size:11px; color:var(--muted);">Último mov: ${escHtml(b.ultima_operacao_em || '—')}</div>
+          </div>
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:var(--muted);">INTEGRAÇÕES</div>
+            <div style="font-size:12px; font-weight:700; margin-top:4px; line-height:1.5;">
+              ${integ.gasforyou_configurado ? '✅' : '⚠️'} GAS4YOU • ${integ.webposto_configurado ? '✅' : '⚠️'} WebPosto • ${integ.gemini_configurado ? '✅' : '⚠️'} Gemini
+            </div>
+          </div>
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:var(--muted);">BACKUP SQLITE</div>
+            <div style="font-size:14px; font-weight:700; margin-top:3px;">${bkp ? `${bkp.tamanho_mb} MB (${bkp.total_backups_retidos} cópias)` : 'Nenhum ainda'}</div>
+            <div style="font-size:11px; color:var(--muted);">${bkp ? fmtIsoBr(bkp.atualizado_em) : 'Roda às 07:00 ou no sync'}</div>
+          </div>
+          <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="font-size:11px; color:var(--muted);">AGENDADOR DIÁRIO</div>
+            <div style="font-size:14px; font-weight:700; margin-top:3px;">${ag.ativo ? `✅ Ativo (${escHtml(ag.horario)})` : '⏸️ Desativado'}</div>
+            <div style="font-size:11px; color:var(--muted);">${escHtml(ag.timezone || 'America/Recife')} • ${ag.sync_days || 2}d</div>
+          </div>
+        `;
+      }
+      const tbody = document.getElementById('syncHistoryBody');
+      const runs = st.ultimas_execucoes || [];
+      if (tbody) {
+        tbody.innerHTML = runs.length ? runs.map(r => {
+          const rs = r.resumo || {};
+          const stBadge = r.status === 'ok'
+            ? '<span class="ai-badge justificada_outro">✅ OK</span>'
+            : '<span class="ai-badge confirmada">🚨 ERRO</span>';
+          const origin = rs.trigger === 'manual_ui'
+            ? `👤 Manual${rs.actor ? ` (${escHtml(rs.actor)})` : ''}`
+            : `⏰ Automática (${escHtml(r.run_type)})`;
+          const details = rs.erro
+            ? `<span style="color:#fca5a5;">${escHtml(rs.erro).slice(0, 120)}</span>`
+            : `Ops: ${fmtNum(rs.ops_sincronizadas || 0)} • WebPosto: ${fmtNum(rs.webposto_enriquecidas || 0)} • Casos IA: ${fmtNum(rs.casos_consolidados || 0)}`;
+          return `<tr>
+            <td>${fmtIsoBr(r.started_at)}</td>
+            <td>${origin}</td>
+            <td>${stBadge}</td>
+            <td>${r.duracao_s != null ? r.duracao_s + 's' : '—'}</td>
+            <td style="font-size:12px;">${details}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:16px;">Nenhuma execução registrada ainda.</td></tr>';
+      }
+    }
+
+    function openSyncModal() {
+      document.getElementById('syncModalBackdrop').classList.add('open');
+      loadSystemStatus();
+    }
+
+    function closeSyncModal() {
+      document.getElementById('syncModalBackdrop').classList.remove('open');
+    }
+
+    async function runSyncNow() {
+      const btn = document.getElementById('btnRunSyncNow');
+      const topBtn = document.getElementById('btnOpenSyncModal');
+      const prog = document.getElementById('syncProgressMsg');
+      const syncDays = Number(document.getElementById('syncDaysSelect')?.value || 2);
+      const aiLimit = document.getElementById('syncAiTriageChk')?.checked ? 10 : 0;
+      const runBackup = !!document.getElementById('syncBackupChk')?.checked;
+
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Sincronizando...'; }
+      if (topBtn) { topBtn.disabled = true; topBtn.textContent = '⏳ Sincronizando...'; }
+      if (prog) {
+        prog.style.display = 'block';
+        prog.style.color = '#93c5fd';
+        prog.textContent = `⏳ Conectando ao GAS4YOU + WebPosto (últimos ${syncDays} dias), rodando auditoria e atualizando painel...`;
+      }
+      try {
+        const res = await apiFetch('/audit/system/sync-now', {
+          method: 'POST',
+          body: JSON.stringify({
+            sync_days: syncDays,
+            lookback_days: 30,
+            ai_triage_limit: aiLimit,
+            ai_briefing: false,
+            run_backup: runBackup
+          })
+        });
+        const r = res.resumo || {};
+        if (prog) {
+          prog.style.color = '#86efac';
+          prog.textContent = `✅ Concluído! Ops sincronizadas: ${fmtNum(r.ops_sincronizadas || 0)} | WebPosto: ${fmtNum(r.webposto_enriquecidas || 0)} | Casos IA: ${fmtNum(r.casos_consolidados || 0)}${res.backup_arquivo ? ` | Backup: ${res.backup_arquivo}` : ''}.`;
+        }
+        showToast('✅ Base atualizada com sucesso (GAS4YOU + WebPosto + Auditoria)!');
+        await loadAll();
+      } catch (e) {
+        if (prog) {
+          prog.style.color = '#fca5a5';
+          prog.textContent = '❌ Erro na sincronização. Verifique o histórico abaixo ou tente novamente.';
+        }
+        await loadSystemStatus();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar Agora'; }
+        if (topBtn) { topBtn.disabled = false; topBtn.textContent = '🔄 Sincronizar Agora'; }
+      }
+    }
+
     async function loadAll() {
       await initSessionHeader();
-      await loadDashboard();
+      await Promise.all([loadDashboard(), loadSystemStatus()]);
       await Promise.all([loadAiCases(), loadAttendantNetworks(), loadAlerts(), loadRanking(), loadAnalytics(), loadWebPostoStatus()]);
     }
 

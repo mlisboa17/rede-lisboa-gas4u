@@ -525,6 +525,7 @@
       <button class="btn-ghost" onclick="resetGlobalBriefing()">🧹 Limpar</button>
       <button id="apiKeyBtn" onclick="openKeyModal()">🔑 Chave API</button>
       <button id="logoutBtn" style="display:none;" onclick="doLogout()">👤 Sair</button>
+      <button class="btn-ok" id="btnSyncBriefing" onclick="syncFromBriefing()" title="Puxa os últimos 2 dias do GAS4YOU + WebPosto e atualiza o Briefing">🔄 Sincronizar Agora</button>
       <button class="btn-ai" id="btnGenAiBrief" onclick="generateAiBriefing()">🤖 Parecer IA</button>
       <button class="btn-primary" onclick="copyWhatsApp()">📋 Copiar WhatsApp</button>
       <button onclick="loadBriefing()">↻ Atualizar</button>
@@ -1054,7 +1055,28 @@
             document.querySelectorAll('a[href="/commercial/ui"]').forEach(a => a.style.display = 'none');
           }
         }
-      } catch (e) {}
+      } catch (e) { }
+    }
+
+    async function syncFromBriefing() {
+      const btn = document.getElementById('btnSyncBriefing');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Sincronizando...'; }
+      try {
+        const res = await fetch('/audit/system/sync-now', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getHeaders() },
+          body: JSON.stringify({ sync_days: 2, lookback_days: 30, run_backup: true })
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          showToast('❌ ' + (data.detail || `Erro ${res.status} ao sincronizar`));
+          return;
+        }
+        showToast('✅ Dados atualizados do GAS4YOU + WebPosto!');
+        await loadBriefing();
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 Sincronizar Agora'; }
+      }
     }
 
     async function doLogout() {

@@ -1836,6 +1836,127 @@ def test_login_por_usuario_senha_cookie_perfis_e_logout(
     assert client.get("/commercial/dashboard", headers={"X-Commercial-Key": "api-key-comm-legado"}).status_code == 200
 
 
+def test_central_operacional_sync_now_e_dossies_forenses_pdf_lgpd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi import FastAPI
+    from intelligence.plugin import mount_gas4u
+
+    monkeypatch.setenv("ENABLE_DAILY_SCHEDULER", "true")
+    monkeypatch.setenv("DAILY_RUN_HOUR", "7")
+    monkeypatch.setenv("DAILY_RUN_MINUTE", "0")
+
+    db_path = tmp_path / "ops_pdf.db"
+    store = IntelligenceStore(db_path)
+    raw_cpf_cliente = "98765432100"
+    raw_cpf_frentista = "11122233344"
+
+    store.upsert_customers(
+        [
+            {"id_tx_pessoa": "P_PDF_1", "cpf": raw_cpf_cliente, "nome": "Cliente Suspeito PDF", "telefone": "+5581999997777"},
+            {"id_tx_pessoa": "P_PDF_2", "cpf": "55566677788", "nome": "Conta Rede 2", "telefone": "+5581988886666"},
+        ]
+    )
+    store.upsert_operations(
+        [
+            _make_op(
+                5001, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_1",
+                cliente_nome="Cliente Suspeito PDF", data_hora="2026-12-20 21:44:00",
+                id_produto=1, produto="Gasolina Comum", litros=50.0, total=310.0, desconto=25.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+            _make_op(
+                5002, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_1",
+                cliente_nome="Cliente Suspeito PDF", data_hora="2026-12-20 21:45:10",
+                id_produto=9, produto="Etanol Comum", litros=45.0, total=210.0, desconto=20.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+            _make_op(
+                5003, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_1",
+                cliente_nome="Cliente Suspeito PDF", data_hora="2026-12-20 21:46:20",
+                id_produto=5, produto="Diesel S10", litros=60.0, total=360.0, desconto=30.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+            _make_op(
+                5004, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_2",
+                cliente_nome="Conta Rede 2", data_hora="2026-12-20 21:47:00",
+                id_produto=1, produto="Gasolina Comum", litros=40.0, total=248.0, desconto=18.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+            _make_op(
+                5005, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_2",
+                cliente_nome="Conta Rede 2", data_hora="2026-12-20 21:48:00",
+                id_produto=1, produto="Gasolina Comum", litros=42.0, total=260.0, desconto=19.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+            _make_op(
+                5006, posto=425, posto_nome="Posto Enseada do Norte", pessoa="P_PDF_2",
+                cliente_nome="Conta Rede 2", data_hora="2026-12-20 21:49:00",
+                id_produto=1, produto="Gasolina Comum", litros=38.0, total=235.0, desconto=17.0,
+                cpf_frentista=raw_cpf_frentista, nome_frentista="Joao Operador",
+            ),
+        ]
+    )
+
+    app = FastAPI()
+    mount_gas4u(app, include_portal_root=True, db_path=db_path)
+    client = TestClient(app)
+
+    # 1) Sync manual em 1 clique (skip_sync=True para rodar offline com backup + motores + casos IA)
+    r_sync = client.post(
+        "/audit/system/sync-now",
+        json={"sync_days": 2, "lookback_days": 30, "run_backup": True, "skip_sync": True},
+    )
+    assert r_sync.status_code == 200
+    sync_body = r_sync.json()
+    assert sync_body["status"] == "ok"
+    assert sync_body["backup_arquivo"] and sync_body["backup_arquivo"].startswith("intelligence_")
+    assert sync_body["resumo"]["casos_consolidados"] >= 1
+
+    # 2) Status operacional reflete banco, agendador, backup e historico de execucoes
+    r_st = client.get("/audit/system/status")
+    assert r_st.status_code == 200
+    st = r_st.json()
+    assert st["banco"]["total_operacoes"] == 6
+    assert st["banco"]["ultima_data"] == "2026-12-20"
+    assert st["agendador"]["ativo"] is True
+    assert st["agendador"]["horario"] == "07:00"
+    assert st["ultimo_backup"] is not None
+    assert len(st["ultimas_execucoes"]) >= 1
+    assert st["ultimas_execucoes"][0]["status"] == "ok"
+    assert st["ultimas_execucoes"][0]["resumo"]["trigger"] == "manual_ui"
+
+    # 3) Dossie Forense em PDF de Caso Consolidado (valido + LGPD-safe)
+    r_pdf_case = client.get("/audit/ai/cases/cliente:P_PDF_1/dossier.pdf")
+    assert r_pdf_case.status_code == 200
+    assert r_pdf_case.headers["content-type"] == "application/pdf"
+    assert "dossie_caso_cliente_P_PDF_1.pdf" in r_pdf_case.headers.get("content-disposition", "")
+    pdf_bytes = r_pdf_case.content
+    assert pdf_bytes.startswith(b"%PDF-1.4")
+    assert b"%%EOF" in pdf_bytes
+    assert b"DOSSIE FORENSE DE AUDITORIA" in pdf_bytes
+    assert b"Cliente Suspeito PDF" in pdf_bytes
+    assert raw_cpf_cliente.encode("ascii") not in pdf_bytes
+    assert raw_cpf_frentista.encode("ascii") not in pdf_bytes
+
+    # 4) Dossie Forense em PDF da Rede do Frentista (valido + roteiro CFTV + LGPD-safe)
+    nets = client.get("/audit/attendants/networks", params={"min_accounts": 2}).json()["redes"]
+    assert len(nets) == 1
+    att_key = nets[0]["attendant_key"]
+    r_pdf_net = client.get(f"/audit/attendants/networks/{att_key}/dossier.pdf")
+    assert r_pdf_net.status_code == 200
+    assert r_pdf_net.headers["content-type"] == "application/pdf"
+    net_pdf = r_pdf_net.content
+    assert net_pdf.startswith(b"%PDF-1.4")
+    assert b"%%EOF" in net_pdf
+    assert b"REDE DO FRENTISTA" in net_pdf
+    assert b"Joao Operador" in net_pdf
+    assert b"***.222.333-**" in net_pdf
+    assert raw_cpf_frentista.encode("ascii") not in net_pdf
+    assert raw_cpf_cliente.encode("ascii") not in net_pdf
+
+
+
 
 
 
